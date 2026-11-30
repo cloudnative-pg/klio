@@ -341,6 +341,9 @@ tasks:
           SOURCE: "https://github.com/cloudnative-pg/kopia#{{ .KOPIA_SHA }}"
           PACKAGES: "."
           DEST: "kopia"
+      # go-licenses saves a single license file per module, so the other
+      # license files of the multi-licensed ones are kept in hack/licenses.
+      - cp -r core/hack/licenses/. core/licenses/
     sources:
       - ./**/*
 
