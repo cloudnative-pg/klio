@@ -154,6 +154,10 @@ const config: Config = {
         {
             type: 'docsVersionDropdown',
             position: 'right',
+            // List only the dev docs and the latest release (versions.json is
+            // sorted newest first); the others are on the /versions page.
+            versions: ['current', versions[0]],
+            dropdownItemsAfter: [{to: '/versions', label: 'Archived versions'}],
         },
         {
             href: "https://github.com/cloudnative-pg/klio",
