@@ -47,23 +47,23 @@ type Tier int32
 const (
 	// TIER_UNSPECIFIED is the default value and should not be used.
 	Tier_TIER_UNSPECIFIED Tier = 0
-	// TIER_1 represents the local cache storage.
-	Tier_TIER_1 Tier = 1
-	// TIER_2 represents the object storage.
-	Tier_TIER_2 Tier = 2
+	// TIER1 represents the local cache storage.
+	Tier_TIER1 Tier = 1
+	// TIER2 represents the object storage.
+	Tier_TIER2 Tier = 2
 )
 
 // Enum value maps for Tier.
 var (
 	Tier_name = map[int32]string{
 		0: "TIER_UNSPECIFIED",
-		1: "TIER_1",
-		2: "TIER_2",
+		1: "TIER1",
+		2: "TIER2",
 	}
 	Tier_value = map[string]int32{
 		"TIER_UNSPECIFIED": 0,
-		"TIER_1":           1,
-		"TIER_2":           2,
+		"TIER1":            1,
+		"TIER2":            2,
 	}
 )
 
@@ -1091,13 +1091,11 @@ const file_proto_klio_admin_proto_rawDesc = "" +
 	"backupName\x12'\n" +
 	"\x05tiers\x18\x02 \x03(\x0e2\x11.klio.wal.v1.TierR\x05tiers\x12!\n" +
 	"\fcluster_name\x18\x03 \x01(\tR\vclusterName\"\x16\n" +
-	"\x14DeleteBackupResponse*4\n" +
+	"\x14DeleteBackupResponse*2\n" +
 	"\x04Tier\x12\x14\n" +
-	"\x10TIER_UNSPECIFIED\x10\x00\x12\n" +
-	"\n" +
-	"\x06TIER_1\x10\x01\x12\n" +
-	"\n" +
-	"\x06TIER_2\x10\x022\xa7\a\n" +
+	"\x10TIER_UNSPECIFIED\x10\x00\x12\t\n" +
+	"\x05TIER1\x10\x01\x12\t\n" +
+	"\x05TIER2\x10\x022\xa7\a\n" +
 	"\x05Admin\x12D\n" +
 	"\aRefresh\x12\x1b.klio.wal.v1.RefreshRequest\x1a\x1a.klio.wal.v1.RefreshResult\"\x00\x12P\n" +
 	"\vListBackups\x12\x1f.klio.wal.v1.ListBackupsRequest\x1a\x1e.klio.wal.v1.ListBackupsResult\"\x00\x12s\n" +

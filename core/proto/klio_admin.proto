@@ -159,11 +159,11 @@ enum Tier {
   // TIER_UNSPECIFIED is the default value and should not be used.
   TIER_UNSPECIFIED = 0;
 
-  // TIER_1 represents the local cache storage.
-  TIER_1 = 1;
+  // TIER1 represents the local cache storage.
+  TIER1 = 1;
 
-  // TIER_2 represents the object storage.
-  TIER_2 = 2;
+  // TIER2 represents the object storage.
+  TIER2 = 2;
 }
 
 // DeleteBackupRequest is the request to delete a backup from the server.

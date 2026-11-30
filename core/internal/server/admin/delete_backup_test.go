@@ -79,7 +79,7 @@ func TestDeleteBackup(t *testing.T) {
 		{
 			name: "empty backup_name",
 			req: &klioGRPC.DeleteBackupRequest{
-				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER_1},
+				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER1},
 				ClusterName: "my-cluster",
 			},
 			tier1:        &mockClient{},
@@ -90,7 +90,7 @@ func TestDeleteBackup(t *testing.T) {
 			name: "empty cluster_name",
 			req: &klioGRPC.DeleteBackupRequest{
 				BackupName: "backup-20260219",
-				Tiers:      []klioGRPC.Tier{klioGRPC.Tier_TIER_1},
+				Tiers:      []klioGRPC.Tier{klioGRPC.Tier_TIER1},
 			},
 			tier1:        &mockClient{},
 			expectedCode: codes.InvalidArgument,
@@ -123,7 +123,7 @@ func TestDeleteBackup(t *testing.T) {
 			req: &klioGRPC.DeleteBackupRequest{
 				BackupName:  "backup-20260219",
 				ClusterName: "my-cluster",
-				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER_1},
+				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER1},
 			},
 			tier1:        nil,
 			expectedCode: codes.FailedPrecondition,
@@ -134,7 +134,7 @@ func TestDeleteBackup(t *testing.T) {
 			req: &klioGRPC.DeleteBackupRequest{
 				BackupName:  "backup-20260219",
 				ClusterName: "my-cluster",
-				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER_2},
+				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER2},
 			},
 			tier1:        &mockClient{},
 			tier2:        nil,
@@ -146,7 +146,7 @@ func TestDeleteBackup(t *testing.T) {
 			req: &klioGRPC.DeleteBackupRequest{
 				BackupName:  "backup-20260219",
 				ClusterName: "my-cluster",
-				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER_1},
+				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER1},
 			},
 			tier1: &mockClient{
 				deleteBackupFunc: func(_ context.Context, _ string, _ string) error {
@@ -161,7 +161,7 @@ func TestDeleteBackup(t *testing.T) {
 			req: &klioGRPC.DeleteBackupRequest{
 				BackupName:  "backup-20260219",
 				ClusterName: "my-cluster",
-				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER_2},
+				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER2},
 			},
 			tier1: &mockClient{},
 			tier2: &mockClient{
@@ -177,7 +177,7 @@ func TestDeleteBackup(t *testing.T) {
 			req: &klioGRPC.DeleteBackupRequest{
 				BackupName:  "backup-20260219",
 				ClusterName: "my-cluster",
-				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER_1},
+				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER1},
 			},
 			tier1:        &mockClient{},
 			expectedCode: codes.OK,
@@ -187,7 +187,7 @@ func TestDeleteBackup(t *testing.T) {
 			req: &klioGRPC.DeleteBackupRequest{
 				BackupName:  "backup-20260219",
 				ClusterName: "my-cluster",
-				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER_2},
+				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER2},
 			},
 			tier1:        &mockClient{},
 			tier2:        &mockClient{},
@@ -198,7 +198,7 @@ func TestDeleteBackup(t *testing.T) {
 			req: &klioGRPC.DeleteBackupRequest{
 				BackupName:  "backup-20260219",
 				ClusterName: "my-cluster",
-				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER_1, klioGRPC.Tier_TIER_2},
+				Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER1, klioGRPC.Tier_TIER2},
 			},
 			tier1:        &mockClient{},
 			tier2:        &mockClient{},
@@ -247,7 +247,7 @@ func TestDeleteBackupPassesCorrectArguments(t *testing.T) {
 	_, err := srv.DeleteBackup(context.Background(), &klioGRPC.DeleteBackupRequest{
 		BackupName:  "backup-20260219",
 		ClusterName: "my-cluster",
-		Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER_1},
+		Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER1},
 	})
 	require.NoError(t, err)
 
@@ -275,7 +275,7 @@ func TestDeleteBackupTier1FailureStopsTier2(t *testing.T) {
 	_, err := srv.DeleteBackup(context.Background(), &klioGRPC.DeleteBackupRequest{
 		BackupName:  "backup-20260219",
 		ClusterName: "my-cluster",
-		Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER_1, klioGRPC.Tier_TIER_2},
+		Tiers:       []klioGRPC.Tier{klioGRPC.Tier_TIER1, klioGRPC.Tier_TIER2},
 	})
 	require.Error(t, err)
 	assert.False(t, tier2Called, "tier2 should not be called when tier1 fails")

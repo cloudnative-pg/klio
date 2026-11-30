@@ -44,19 +44,19 @@ func TestBuildTiersList(t *testing.T) {
 			name:     "tier1 only",
 			tier1:    true,
 			tier2:    false,
-			expected: []klioGRPC.Tier{klioGRPC.Tier_TIER_1},
+			expected: []klioGRPC.Tier{klioGRPC.Tier_TIER1},
 		},
 		{
 			name:     "tier2 only",
 			tier1:    false,
 			tier2:    true,
-			expected: []klioGRPC.Tier{klioGRPC.Tier_TIER_2},
+			expected: []klioGRPC.Tier{klioGRPC.Tier_TIER2},
 		},
 		{
 			name:     "both tiers",
 			tier1:    true,
 			tier2:    true,
-			expected: []klioGRPC.Tier{klioGRPC.Tier_TIER_1, klioGRPC.Tier_TIER_2},
+			expected: []klioGRPC.Tier{klioGRPC.Tier_TIER1, klioGRPC.Tier_TIER2},
 		},
 	}
 
