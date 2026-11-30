@@ -114,7 +114,7 @@ func TestInitializeTier2CreatesDirectories(t *testing.T) {
 	cfg := newTestServerConfig()
 	fs := afero.NewMemMapFs()
 
-	_ = initializeTier2(context.Background(), fs, cfg)
+	_ = initializeTier2(context.Background(), fs, cfg, false)
 
 	assertDirExists(t, fs, cfg.Tier2.CacheDirectory)
 	assertDirNotExists(t, fs, cfg.QueueDirectory)

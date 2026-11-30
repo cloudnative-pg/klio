@@ -46,9 +46,9 @@ type Connection struct {
 
 // Open opens a connection to a repository.
 func Open(options Options) (*Connection, error) {
-	configFile, err := options.FS.OpenFile(repositoryConfigFileName, os.O_RDONLY, 0)
+	configFile, err := options.FS.OpenFile(ConfigFileName, os.O_RDONLY, 0)
 	if err != nil {
-		return nil, fmt.Errorf("while opening configuration file %s: %w", repositoryConfigFileName, err)
+		return nil, fmt.Errorf("while opening configuration file %s: %w", ConfigFileName, err)
 	}
 	defer func() {
 		_ = configFile.Close()
@@ -56,7 +56,7 @@ func Open(options Options) (*Connection, error) {
 
 	var config KlioRepositoryConfig
 	if err := json.NewDecoder(configFile).Decode(&config); err != nil {
-		return nil, fmt.Errorf("while decoding JSON from configuration file %s: %w", repositoryConfigFileName, err)
+		return nil, fmt.Errorf("while decoding JSON from configuration file %s: %w", ConfigFileName, err)
 	}
 
 	masterKey, err := config.RecoverMasterKey(options.Password)

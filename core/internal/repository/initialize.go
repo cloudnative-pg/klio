@@ -28,7 +28,15 @@ import (
 	"github.com/spf13/afero"
 )
 
-const repositoryConfigFileName = "repository.config"
+const (
+	// ConfigFileName is the name of the repository configuration file. Its
+	// presence marks a fully initialized repository.
+	ConfigFileName = "repository.config"
+
+	// ConfigTempFileName is the temporary file the configuration is written
+	// to before being renamed to ConfigFileName.
+	ConfigTempFileName = ConfigFileName + ".tmp"
+)
 
 // Options are the initialization options for a
 // Klio repository.
@@ -56,9 +64,9 @@ func Initialize(options Options) error {
 		return fmt.Errorf("while ensuring that the repository directory exists: %w", err)
 	}
 
-	configExisting, err := FileExists(options.FS, repositoryConfigFileName)
+	configExisting, err := FileExists(options.FS, ConfigFileName)
 	if err != nil {
-		return fmt.Errorf("while checking config file %s existence: %w", repositoryConfigFileName, err)
+		return fmt.Errorf("while checking config file %s existence: %w", ConfigFileName, err)
 	}
 	if configExisting {
 		log.Debug("stopping the repository initialization, configuration already exists")
@@ -70,16 +78,34 @@ func Initialize(options Options) error {
 		return fmt.Errorf("while creating repository configuration: %w", err)
 	}
 
-	file, err := options.FS.OpenFile(repositoryConfigFileName, os.O_WRONLY|os.O_CREATE, 0o600)
-	if err != nil {
-		return fmt.Errorf("while creating config file %s: %w", repositoryConfigFileName, err)
-	}
-	defer func() {
-		_ = file.Close()
-	}()
+	return writeConfigAtomically(options.FS, config)
+}
 
-	if err = json.NewEncoder(file).Encode(config); err != nil {
+// writeConfigAtomically writes the configuration to a temporary file and
+// renames it, so that an interrupted write never leaves a truncated
+// configuration file behind.
+func writeConfigAtomically(fs afero.Fs, config *KlioRepositoryConfig) error {
+	file, err := fs.OpenFile(ConfigTempFileName, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("while creating config file %s: %w", ConfigTempFileName, err)
+	}
+
+	if err := json.NewEncoder(file).Encode(config); err != nil {
+		_ = file.Close()
 		return fmt.Errorf("while encoding JSON configuration: %w", err)
+	}
+
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("while syncing config file %s: %w", ConfigTempFileName, err)
+	}
+
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("while closing config file %s: %w", ConfigTempFileName, err)
+	}
+
+	if err := fs.Rename(ConfigTempFileName, ConfigFileName); err != nil {
+		return fmt.Errorf("while renaming config file %s to %s: %w", ConfigTempFileName, ConfigFileName, err)
 	}
 
 	return nil

@@ -109,7 +109,7 @@ func TestOpen(t *testing.T) {
 		require.NoError(t, err)
 
 		// Corrupt the config file by overwriting it with invalid data
-		err = afero.WriteFile(opts.FS, repositoryConfigFileName, []byte("this is not valid data"), 0o644)
+		err = afero.WriteFile(opts.FS, ConfigFileName, []byte("this is not valid data"), 0o644)
 		require.NoError(t, err)
 
 		conn, err := Open(opts)

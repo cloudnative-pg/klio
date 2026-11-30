@@ -40,7 +40,7 @@ func initializeRepository(ctx context.Context, opts serverOpts) error {
 	}
 
 	if opts.tier2 {
-		if err := initializeTier2(ctx, opts.fs, opts.cfg); err != nil {
+		if err := initializeTier2(ctx, opts.fs, opts.cfg, !opts.tier1); err != nil {
 			return err
 		}
 	}
@@ -84,7 +84,7 @@ func initializeTier1(ctx context.Context, fs afero.Fs, cfg *config.ServerConfig)
 	return initialize.Run(ctx, initialize.NewTier1Options(fs, &cfg.Tier1))
 }
 
-func initializeTier2(ctx context.Context, fs afero.Fs, cfg *config.ServerConfig) error {
+func initializeTier2(ctx context.Context, fs afero.Fs, cfg *config.ServerConfig, readOnly bool) error {
 	if err := fs.MkdirAll(cfg.Tier2.CacheDirectory, 0o750); err != nil {
 		return fmt.Errorf("while ensuring that the tier2 cache directory exists: %w", err)
 	}
@@ -101,5 +101,8 @@ func initializeTier2(ctx context.Context, fs afero.Fs, cfg *config.ServerConfig)
 
 	log.FromContext(ctx).Info("Ensuring tier2 repository is initialized.")
 
-	return initialize.Run(ctx, initialize.NewTier2Options(&cfg.Tier2, tier2WALFS, tier2BaseFS))
+	opts := initialize.NewTier2Options(&cfg.Tier2, tier2WALFS, tier2BaseFS)
+	opts.ReadOnly = readOnly
+
+	return initialize.Run(ctx, opts)
 }

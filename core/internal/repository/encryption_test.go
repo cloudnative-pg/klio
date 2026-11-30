@@ -36,9 +36,24 @@ func TestInitialize(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	exists, err := FileExists(fs, repositoryConfigFileName)
+	exists, err := FileExists(fs, ConfigFileName)
 	require.NoError(t, err)
 	assert.True(t, exists)
+
+	exists, err = FileExists(fs, ConfigTempFileName)
+	require.NoError(t, err)
+	assert.False(t, exists, "temporary config file should be renamed")
+}
+
+func TestInitializeOverwritesStaleTempConfig(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, ConfigTempFileName, []byte("truncated garbage that is longer"), 0o600))
+
+	require.NoError(t, Initialize(Options{FS: fs, Password: "testpassword"}))
+
+	conn, err := Open(Options{FS: fs, Password: "testpassword"})
+	require.NoError(t, err)
+	conn.Close()
 }
 
 func TestPasswordRecovery(t *testing.T) {
@@ -68,4 +83,36 @@ func BenchmarkCreateMasterKey(b *testing.B) {
 		_, err := createNewMasterKey("random-pwd")
 		require.NoError(b, err)
 	}
+}
+
+func TestInitializeKeepsExistingConfig(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	require.NoError(t, Initialize(Options{FS: fs, Password: "testpassword"}))
+	before, err := afero.ReadFile(fs, ConfigFileName)
+	require.NoError(t, err)
+
+	require.NoError(t, Initialize(Options{FS: fs, Password: "otherpassword"}))
+	after, err := afero.ReadFile(fs, ConfigFileName)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+}
+
+// renameErrorFs fails every Rename.
+type renameErrorFs struct {
+	afero.Fs
+}
+
+func (renameErrorFs) Rename(string, string) error {
+	return assert.AnError
+}
+
+func TestInitializeRenameFailureLeavesNoConfig(t *testing.T) {
+	fs := renameErrorFs{afero.NewMemMapFs()}
+
+	err := Initialize(Options{FS: fs, Password: "testpassword"})
+	require.ErrorIs(t, err, assert.AnError)
+
+	exists, err := FileExists(fs, ConfigFileName)
+	require.NoError(t, err)
+	assert.False(t, exists, "a failed write must not leave a config file behind")
 }

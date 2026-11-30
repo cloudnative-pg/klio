@@ -201,6 +201,47 @@ generate multiple WAL segments (PostgreSQL rotates WAL files at ~16 MB by
 default). Account for this when estimating your WAL segment rate.
 :::
 
+## Repository Initialization
+
+On its first start, the server creates the Kopia repository and the WAL
+archive: in `data/base` and `data/wal` for Tier 1, and under the `base` and
+`wals` paths of the bucket prefix for Tier 2. Each of them writes one file
+last, and the server looks for it on every start to decide whether the
+repository exists: `repository.config` for the WAL archive, and
+`kopia.repository.f` for Kopia (`kopia.repository` on Tier 2).
+
+### Interrupted Initialization
+
+If the server stops while it is creating a repository, for example because
+its Pod is deleted, the next start removes the partial files and creates the
+repository again. These are the partial files:
+
+- in the Kopia directory, `.shards` and files whose names start with
+  `kopia.blobcfg` or `kopia.repository`
+- in the WAL directory, `repository.config.tmp`
+
+A [read-only server](#read-only-mode) never removes partial files from
+Tier 2. It refuses to start with an error saying that the repository
+initialization was interrupted. A server with Tier 1 enabled that uses the
+same prefix removes them on its next start, and the read-only server starts
+after that. Otherwise, delete the partial files with your object storage
+tools, for example `aws s3 rm s3://<bucket>/<prefix>/base/kopia.blobcfg`,
+then restart the server.
+
+### Unknown Files in a Repository Directory
+
+If a repository directory holds other files and no completed repository, the
+server refuses to start and logs:
+
+```text
+directory is not empty but contains no initialized repository
+```
+
+The server does not delete those files. Move or remove them, from a temporary
+Pod that mounts the same PVC for Tier 1 or with your object storage tools for
+Tier 2, then restart the server. It removes any remaining partial files on
+that start.
+
 ## Read-Only Mode
 
 Klio servers can operate in read-only mode, allowing them to serve backups and
