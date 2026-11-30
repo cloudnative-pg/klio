@@ -78,10 +78,10 @@ var deleteBackupCmd = &cobra.Command{
 func buildTiersList(tier1, tier2 bool) []klioGRPC.Tier {
 	var tiers []klioGRPC.Tier
 	if tier1 {
-		tiers = append(tiers, klioGRPC.Tier_TIER_1)
+		tiers = append(tiers, klioGRPC.Tier_TIER1)
 	}
 	if tier2 {
-		tiers = append(tiers, klioGRPC.Tier_TIER_2)
+		tiers = append(tiers, klioGRPC.Tier_TIER2)
 	}
 
 	return tiers

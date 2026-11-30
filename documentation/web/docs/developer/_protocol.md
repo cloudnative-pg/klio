@@ -358,8 +358,8 @@ Tier represents a storage tier in the backup system.
 | Name | Number | Description |
 | ---- | ------ | ----------- |
 | TIER_UNSPECIFIED | 0 | TIER_UNSPECIFIED is the default value and should not be used. |
-| TIER_1 | 1 | TIER_1 represents the local cache storage. |
-| TIER_2 | 2 | TIER_2 represents the object storage. |
+| TIER1 | 1 | TIER1 represents the local cache storage. |
+| TIER2 | 2 | TIER2 represents the object storage. |
 
 
  

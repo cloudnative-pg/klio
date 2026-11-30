@@ -421,7 +421,7 @@ func (s *Server) deleteBackupFromTier(
 	backupName string,
 ) error {
 	switch tier {
-	case klioGRPC.Tier_TIER_1:
+	case klioGRPC.Tier_TIER1:
 		if s.tier1 == nil {
 			return status.Errorf(codes.FailedPrecondition, "tier1 is not configured")
 		}
@@ -429,7 +429,7 @@ func (s *Server) deleteBackupFromTier(
 			return status.Errorf(codes.Internal, "while deleting backup from tier1: %s", err.Error())
 		}
 
-	case klioGRPC.Tier_TIER_2:
+	case klioGRPC.Tier_TIER2:
 		if s.tier2 == nil {
 			return status.Errorf(codes.FailedPrecondition, "tier2 is not configured")
 		}
