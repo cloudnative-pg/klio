@@ -330,7 +330,7 @@ tasks:
       # our fork (see core/Dockerfile), so it needs the licenses of kopia and
       # of its dependencies too.
       # renovate: datasource=git-refs depName=kopia lookupName=https://github.com/cloudnative-pg/kopia currentValue=klio
-      KOPIA_SHA: 361b8add9a9bfda1ce08b77d79794dfa2b3850aa
+      KOPIA_SHA: 09193caaf67372974576c04dbc85a29ee21f3866
     cmds:
       - task: internal:licenses
         vars:
