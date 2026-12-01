@@ -404,7 +404,6 @@ teardown
 toc
 tolerations
 topologySpreadConstraints
-toto
 uint
 ulong
 unicode
