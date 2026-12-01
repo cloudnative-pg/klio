@@ -1,8 +1,19 @@
 import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
+import versions from './versions.json';
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
+
+// Each docs version has its own llms.txt: the latest release at the root, Dev
+// under `next/`, older releases under `<version>/`. Every index lists them
+// all, so an agent can reach any version from any of them.
+const llmsTxtUrl = 'https://cloudnative-pg.github.io/klio';
+const llmsTxtVersions = [
+  `- [${versions[0]} (latest release)](${llmsTxtUrl}/llms.txt)`,
+  `- [Dev (unreleased)](${llmsTxtUrl}/next/llms.txt)`,
+  ...versions.slice(1).map((v) => `- [${v}](${llmsTxtUrl}/${v}/llms.txt)`),
+].join('\n');
 
 const config: Config = {
   title: 'Klio',
@@ -39,6 +50,24 @@ const config: Config = {
     mermaid: true,
   },
 
+  plugins: [
+    [
+      'docusaurus-plugin-llms',
+      {
+        // Emit a .md copy of every page and link to it from llms.txt.
+        generateMarkdownFiles: true,
+        // Latest release at the root, `next/` for Dev, `<version>/` for the
+        // older releases, mirroring the docs routes.
+        versions: 'auto',
+        excludeImports: true,
+        // Point image links at the hashed files under assets/images/.
+        rewriteImageUrls: true,
+        rootContent:
+          'This file contains links to documentation sections following the ' +
+          `llmstxt.org standard.\n\n## Versions\n\n${llmsTxtVersions}`,
+      },
+    ],
+  ],
   presets: [
     [
       'classic',
@@ -47,16 +76,28 @@ const config: Config = {
           path: 'docs',
           sidebarPath: './sidebars.ts',
             includeCurrentVersion: true, // Include the current version in the sidebar
+            // Only the latest release is indexed by search engines and listed
+            // in the sitemap; Dev and older releases get noindex.
             versions:{
               current:{
                   label: 'Dev',
                   badge: true,
                   banner: "unreleased",
+                  noIndex: true,
               },
+              ...Object.fromEntries(
+                  versions.slice(1).map((v) => [v, {noIndex: true}]),
+              ),
             }
         },
+        // No blog: the default plugin would publish an empty /klio/blog/ page.
+        blog: false,
         theme: {
             customCss: './src/css/custom.css',
+        },
+        sitemap: {
+            // Pages without markdown source, hence not in llms.txt.
+            ignorePatterns: ['/klio/search/**', '/klio/docs/category/**'],
         },
       } satisfies Preset.Options,
     ],
