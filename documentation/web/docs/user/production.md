@@ -7,8 +7,26 @@ description: >-
 
 # Running Klio in Production
 
+A Klio Server that works in a test cluster can still lose your backups in
+production. The server is a single pod with a single volume, so the choices
+you make before the first backup decide what a node, zone, volume, or site
+failure costs you. Most of them are hard to change once the server holds
+data.
+
 This page describes the recommended way to deploy Klio in production, and
-what each recommendation protects you from.
+what each recommendation protects you from:
+
+- [The availability model](#the-availability-model) and the
+  [failure scenarios](#failure-scenarios) the design covers.
+- [Storage](#storage-for-the-klio-server) and [scheduling](#scheduling) of
+  the server, which decide how fast it comes back.
+- The [PostgreSQL side](#postgresql-side): WAL retention and synchronous
+  replication.
+- [Tier 2](#tier-2), the only protection against losing the server's
+  volume, and how to recover from that loss.
+- A [disaster recovery site](#disaster-recovery-site), and
+  [separating tenants](#separating-tenants).
+- [Monitoring](#monitoring), to notice problems before they cost data.
 
 ## The Availability Model
 
@@ -24,11 +42,12 @@ The design tolerates a server outage. While the server is down:
 - **No WAL is lost.** The WAL streamer uses the `klio` physical replication
   slot, which only advances once the Klio Server confirms that the data is
   durable. PostgreSQL keeps the WAL files that the server has not received,
-  and the streamer reconnects on its own, within about 20 seconds from the
-  moment the server is back. The cost is that WAL files build up on the
-  PostgreSQL volume for as long as the outage lasts.
+  and the streamer reconnects on its own when the server is back. The cost
+  is that WAL files build up on the PostgreSQL volume for as long as the
+  outage lasts.
 - **Backups fail.** A backup that starts or is running during the outage
-  fails and is not resumed. The next scheduled backup runs normally.
+  fails, and Klio does not retry or resume it. The next scheduled backup
+  runs normally.
 - **Restores are not available**, including restores from Tier 2 through
   that server: the same pod serves both tiers.
 
@@ -43,7 +62,7 @@ make sure that losing the server's volume does not mean losing the backups.
 | Node fails | The pod moves to another node only if its volume can follow it. | [Network storage](#storage-for-the-klio-server). |
 | Zone fails | The pod stays down if its volume belongs to the lost zone. | Zone-replicated storage, or wait for the zone. |
 | Tier 1 volume is lost | Everything that had not reached Tier 2 is lost. | [Tier 2](#tier-2), and a [new server](#after-a-complete-tier-1-loss). |
-| Tier 2 is unreachable | Tier 1 keeps working. The relay queue grows. | [Queue sizing](klio_server.md#queue-sizing) and monitoring. |
+| Tier 2 is unreachable | Tier 1 keeps working. The relay queue grows. | [Queue sizing](klio_server.md#queue-sizing-guidelines) and monitoring. |
 | Site is lost | Tier 1 is gone with the Kubernetes cluster. | A [recovery site](#disaster-recovery-site) on the same Tier 2. |
 
 ## Storage for the Klio Server
@@ -78,7 +97,7 @@ meantime.
 
 If this is not acceptable, use storage that is replicated across zones.
 Otherwise, make sure that the PostgreSQL volumes can hold the WAL files of
-a zone outage (see [PostgreSQL Side](#postgresql-side)).
+a temporary zone outage (see [PostgreSQL Side](#postgresql-side)).
 
 ### Keep It Separate from PostgreSQL
 
@@ -128,18 +147,27 @@ positions correctly, so PostgreSQL can use it as a synchronous standby.
 In CloudNativePG, add `klio` to `synchronous_standby_names` with the
 `standbyNamesPre` or `standbyNamesPost` field of the cluster's
 [synchronous replication](https://cloudnative-pg.io/docs/current/replication/#synchronous-replication)
-settings:
+settings. Use at least 2 instances: with a single instance, `klio` is the
+only synchronous standby, and every commit waits while the Klio Server is
+down.
+
+The following snippet shows only the relevant fields of a `Cluster`:
 
 ```yaml
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
+metadata:
+  name: cluster-example
 spec:
+  # ...
+  instances: 3
   postgresql:
     synchronous:
       method: any
       number: 1
       standbyNamesPre:
         - klio
+  # ...
 ```
 
 `standbyNamesPre` puts `klio` before the PostgreSQL instances of the
@@ -181,16 +209,32 @@ Keep this set small: watch the queue and act on failed tasks. See
 
 ### After a Complete Tier 1 Loss
 
-A lost Tier 1 cannot be recreated. To recover:
+:::important
+If you back up the server's volume at the Kubernetes level, you can restore
+Tier 1 from that backup; this is outside Klio's scope.
+:::
+
+Losing Tier 1 is an extraordinary event, but it is not the end of your
+backups. Klio cannot recreate Tier 1, but Tier 2 survives it: you can start
+a new Klio Server on the same Tier 2 and keep going. Everything that Tier 2
+holds remains available, and Klio restores from it transparently.
+
+To recover from Tier 2, without a volume backup or to start clean:
 
 1. Create a new `Server` that uses the same Tier 2: the same bucket and
    prefix, and the same encryption key.
 1. Point the PostgreSQL clusters to the new server.
 1. Take a new base backup of every cluster.
 
-Everything that had not reached Tier 2 is gone. The WAL archive has a gap
-between the last WAL file on Tier 2 and the new base backup, and
-point-in-time recovery is not possible inside that gap.
+The new Tier 1 starts empty. It holds only the WAL files and the backups
+taken from this moment on, and Klio relays them to Tier 2 as usual.
+
+Data that had not reached Tier 2 when Tier 1 was lost is gone. If Tier 2 was
+missing WAL files or backups that Tier 1 held, you have lost that data.
+The WAL archive then has a gap between the last WAL file on Tier 2 and the
+new base backup, and point-in-time recovery is not possible inside that gap.
+Normally, this window is shorter than the PostgreSQL `archive_timeout`
+(5 minutes by default in CloudNativePG), so the data at risk is small.
 
 :::warning
 The new server can read Tier 2 only with the original encryption key. Keep
@@ -203,7 +247,8 @@ cluster. See [Encryption](klio_server.md#encryption).
 To recover in another region or data center, deploy a
 [read-only server](klio_server.md#read-only-mode) there, on the same Tier 2
 bucket. It does not need a copy of Tier 1, and several read-only servers can
-use the same bucket.
+use the same bucket. A read-only server still needs a small PVC, but only for
+the Tier 2 cache.
 
 The recovery site needs the encryption key, the Age identity, and the
 certificate authority of the client certificates. Make them available
