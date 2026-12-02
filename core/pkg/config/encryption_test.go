@@ -43,12 +43,55 @@ func TestLoadEncryptionKey(t *testing.T) {
 	}
 }
 
+// testX25519Identity is a fixed, test-only X25519 identity. Existing
+// deployments use X25519 keys, which age no longer generates by default.
+const testX25519Identity = "AGE-SECRET-KEY-18VHXH7GXGSCFNN3WZZREQLHHVLCWGMHH02WEY7RLCVMK8Y3QWM6SVA39L5"
+
+func TestLoadEncryptionKeyX25519(t *testing.T) {
+	dir := t.TempDir()
+
+	identity, err := age.ParseX25519Identity(testX25519Identity)
+	if err != nil {
+		t.Fatalf("parsing X25519 identity: %v", err)
+	}
+
+	idPath := filepath.Join(dir, "identity.txt")
+	if err := os.WriteFile(idPath, []byte(testX25519Identity+"\n"), 0o600); err != nil {
+		t.Fatalf("writing identity file: %v", err)
+	}
+
+	var encrypted bytes.Buffer
+	writer, err := age.Encrypt(&encrypted, identity.Recipient())
+	if err != nil {
+		t.Fatalf("creating Age encryptor: %v", err)
+	}
+	if _, err := io.WriteString(writer, "test-key"); err != nil {
+		t.Fatalf("writing plaintext: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("closing Age encryptor: %v", err)
+	}
+
+	encPath := filepath.Join(dir, "key.age")
+	if err := os.WriteFile(encPath, encrypted.Bytes(), 0o600); err != nil {
+		t.Fatalf("writing encrypted file: %v", err)
+	}
+
+	cfg := &Tier1Config{EncryptionKeyFile: encPath, IdentityFile: idPath}
+	if err := cfg.LoadEncryptionKey(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.EncryptionKey != "test-key" {
+		t.Errorf("got %q, want %q", cfg.EncryptionKey, "test-key")
+	}
+}
+
 // ageEncrypt creates an Age-encrypted file and identity file in dir.
 // Returns (encryptedFilePath, identityFilePath).
 func ageEncrypt(t *testing.T, dir, plaintext string) (string, string) {
 	t.Helper()
 
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatalf("generating Age identity: %v", err)
 	}
@@ -86,7 +129,7 @@ func ageEncrypt(t *testing.T, dir, plaintext string) (string, string) {
 func ageEncryptArmored(t *testing.T, dir, plaintext string) (string, string) {
 	t.Helper()
 
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatalf("generating Age identity: %v", err)
 	}
@@ -154,7 +197,7 @@ func TestDecryptEncryptionKeyFile(t *testing.T) {
 				t.Helper()
 				dir := t.TempDir()
 				encPath, _ := ageEncrypt(t, dir, "my-secret-key")
-				otherIdentity, _ := age.GenerateX25519Identity()
+				otherIdentity, _ := age.GenerateHybridIdentity()
 				wrongIDPath := filepath.Join(dir, "wrong-identity.txt")
 				if err := os.WriteFile(wrongIDPath, []byte(otherIdentity.String()+"\n"), 0o600); err != nil {
 					t.Fatal(err)

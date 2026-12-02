@@ -45,7 +45,7 @@ type AgeEncryptionSecrets struct {
 func GetKlioAgeEncryptionSecrets(
 	name, namespace, encryptionPassword string,
 ) *AgeEncryptionSecrets {
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateHybridIdentity()
 	if err != nil {
 		panic(fmt.Sprintf("generating Age identity: %v", err))
 	}
