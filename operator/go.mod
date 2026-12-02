@@ -3,17 +3,17 @@ module github.com/cloudnative-pg/klio/operator
 go 1.27.2
 
 require (
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	github.com/cert-manager/cert-manager v1.21.3
 	github.com/cloudnative-pg/api v1.30.0
 	github.com/cloudnative-pg/cloudnative-pg v1.30.2
-	github.com/cloudnative-pg/cloudnative-pg/tests v0.0.0-20261130222053-0077cd5302fd
+	github.com/cloudnative-pg/cloudnative-pg/tests v0.0.0-20261202095930-729361b1932e
 	github.com/cloudnative-pg/cnpg-i v0.6.0
 	github.com/cloudnative-pg/cnpg-i-machinery v0.4.2
-	github.com/cloudnative-pg/machinery v0.7.0
+	github.com/cloudnative-pg/machinery v0.7.1
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
 	github.com/evanphx/json-patch/v5 v5.9.11
-	github.com/onsi/ginkgo/v2 v2.34.0
+	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/prometheus/common v0.74.0
 	github.com/spf13/pflag v1.1.0
