@@ -296,6 +296,26 @@ it: see [Incomplete Backups](backup_and_restore.md#incomplete-backups).
 The Klio server automatically deletes WAL files that are no longer needed
 for recovery by any retained backup on that tier.
 
+To check the retention policy the Klio server applies to a cluster, run
+`klio retention get` in the `klio-plugin` sidecar of one of its instances:
+
+```sh
+kubectl exec cluster-example-1 -c klio-plugin -- \
+  klio retention get --config /var/lib/postgresql/klio/klio-archive
+```
+
+```json
+{"retention_policy":{"tier1_policy":{"recovery_window":"7d"},"tier2_policy":{"recovery_window":"3m"}}}
+```
+
+The instance that runs a backup sends the retention policy to the Klio server
+when the backup starts, so a policy change takes effect with the next backup.
+Its `klio-plugin` sidecar then logs the policy as `Effective retention policy`:
+
+```json
+{"level":"info","ts":"2026-12-02T10:44:47.460712196Z","msg":"Effective retention policy","logging_pod":"cluster-example-1","effectivePolicy":"{\"retention_policy\":{\"tier1_policy\":{\"recovery_window\":\"7d\"},\"tier2_policy\":{\"recovery_window\":\"3m\"}}}\n"}
+```
+
 ### Compression policies
 
 By default, Kopia stores base backup data uncompressed. You can enable
