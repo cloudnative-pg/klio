@@ -577,8 +577,9 @@ loss of access to all backup data. There is no key recovery mechanism.
 WAL files are encrypted using an enveloped master key with authenticated
 encryption. The encryption process works as follows:
 
-1. **Master Key Generation**: Klio generates a random 32-byte master key
-   when it initializes the WAL repository
+1. **Master Key Generation**: Klio derives a 32-byte master key from the
+   encryption key using PBKDF2 and a random salt when it initializes the WAL
+   repository
 1. **Key Enveloping**: The master key is stored encrypted with AES-256-GCM.
    The wrapping key is derived from the encryption key using PBKDF2
 1. **Per-File Encryption**: Each WAL file is compressed and then encrypted using
