@@ -253,10 +253,30 @@ spec:
       latest: 10
 ```
 
-`latest` is the only retention option: it keeps the N most recent backups on
-that tier and deletes the rest. `latest: 0` disables retention on that tier,
-the same as not setting `retention` at all: no backup is ever automatically
-deleted on that tier.
+Each tier sets one of two retention options, `latest` or `recoveryWindow`.
+Setting both on the same tier is rejected.
+
+`latest` keeps the N most recent backups on that tier and deletes the rest.
+`latest: 0` disables retention on that tier, the same as not setting
+`retention` at all: no backup is ever automatically deleted on that tier.
+
+`recoveryWindow` keeps the backups needed to recover to any point in time
+within the window: every backup completed within the window, plus the newest
+backup completed before it. Older backups are deleted. The window is a
+positive integer followed by a unit: `d` (days), `w` (weeks) or `m` (months of
+31 days). This is the same format and behavior as the `retentionPolicy` of the
+[Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/docs/retention/).
+
+```yaml
+spec:
+  tier1:
+    retention:
+      recoveryWindow: 7d
+  tier2:
+    enableBackup: true
+    retention:
+      recoveryWindow: 3m
+```
 
 Retention is evaluated periodically by the Klio server, not only right after
 a backup completes, so out-of-retention backups are removed even if no new
@@ -504,8 +524,9 @@ At least one of `enableBackup` or `enableRecovery` must be `true`.
   Tier 1.
 
 - **`retention`**: Configure a separate retention policy for Tier 2.
-  Typically, you would keep more backups on Tier 2 than on Tier 1, since
-  object storage is more cost-effective for long-term storage.
+  Typically, you would retain backups longer on Tier 2 than on Tier 1 (a
+  larger `latest` or a longer `recoveryWindow`), since object storage is
+  more cost-effective for long-term storage.
 
 See the [Architecture documentation](./concepts/architectures.md#tier-2-secondary-storage-object-storage)
 for more details on Tier 2 storage.

@@ -611,6 +611,7 @@ in the Klio WAL Storage area
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | latest | [int32](#scalar-value-types) |  |  |
+| recovery_window | [string](#scalar-value-types) |  | recovery_window is mutually exclusive with latest, e.g. "7d". |
 
 
 
