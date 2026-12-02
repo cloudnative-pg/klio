@@ -78,3 +78,18 @@ func TestToGRPCRetentionPolicyOnlyConfiguredTier(t *testing.T) {
 		t.Errorf("expected no tier2 policy, got %v", got.GetTier2Policy())
 	}
 }
+
+func TestToGRPCRetentionPolicyRecoveryWindow(t *testing.T) {
+	got := toGRPCRetentionPolicy(config.Data{
+		Tier1RetentionPolicy: &config.RetentionPolicy{RecoveryWindow: "7d"},
+		Tier2RetentionPolicy: &config.RetentionPolicy{RecoveryWindow: "3m"},
+	})
+
+	if got.GetTier1Policy().GetRecoveryWindow() != "7d" || got.GetTier1Policy().GetLatest() != 0 {
+		t.Errorf("expected tier1 recovery window 7d and no latest, got %v", got.GetTier1Policy())
+	}
+
+	if got.GetTier2Policy().GetRecoveryWindow() != "3m" {
+		t.Errorf("expected tier2 recovery window 3m, got %v", got.GetTier2Policy())
+	}
+}

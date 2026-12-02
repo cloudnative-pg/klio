@@ -90,14 +90,14 @@ func toGRPCRetentionPolicy(configuration config.Data) *grpc.RetentionPolicy {
 }
 
 // toGRPCTierRetentionPolicy converts one tier's retention policy. A nil policy
-// converts to nil. A policy without a value for latest, such as an empty
-// retention block, keeps every backup, the same as an explicit zero.
+// converts to nil. A policy with neither latest nor recoveryWindow, such as an
+// empty retention block, keeps every backup, the same as latest: 0.
 func toGRPCTierRetentionPolicy(policy *config.RetentionPolicy) *grpc.TierRetentionPolicy {
 	if policy == nil {
 		return nil
 	}
 
-	result := &grpc.TierRetentionPolicy{}
+	result := &grpc.TierRetentionPolicy{RecoveryWindow: policy.RecoveryWindow}
 	if policy.Latest != nil {
 		result.Latest = *policy.Latest
 	}

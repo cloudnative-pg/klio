@@ -34,6 +34,7 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/policy"
 	"github.com/cloudnative-pg/klio/core/internal/repository"
 	"github.com/cloudnative-pg/klio/core/internal/server/walserver"
+	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
 // ErrInvalidRetentionLatest is returned when a stored retention policy asks to
@@ -234,8 +235,7 @@ func (s *Sweeper) sweepCluster(
 		return 0, err
 	}
 
-	// latest: 0 disables retention: no backup is deleted.
-	if tierPolicy.GetLatest() == 0 {
+	if retentionDisabled(tierPolicy) {
 		contextLogger.Debug("Retention disabled for cluster, skipping",
 			"tier", tc.name, "cluster", clusterName)
 
@@ -258,7 +258,7 @@ func (s *Sweeper) sweepCluster(
 
 	if len(toDelete) == 0 {
 		contextLogger.Debug("No backup is out of retention",
-			"tier", tc.name, "cluster", clusterName, "latest", tierPolicy.GetLatest(), "backups", backups)
+			"tier", tc.name, "cluster", clusterName, "policy", evaluator.String(), "backups", backups)
 
 		return 0, nil
 	}
@@ -269,7 +269,7 @@ func (s *Sweeper) sweepCluster(
 	}
 
 	contextLogger.Info("Deleting out-of-retention backups",
-		"tier", tc.name, "cluster", clusterName, "latest", tierPolicy.GetLatest(),
+		"tier", tc.name, "cluster", clusterName, "policy", evaluator.String(),
 		"backups", backups, "toDelete", backupNames(targets))
 
 	deleted, err := deleteBackups(ctx, tc.backupClient, targets)
@@ -410,13 +410,31 @@ func backupNameSet(backups klioclient.BackupList) map[string]struct{} {
 	return names
 }
 
+// retentionDisabled reports whether p deletes nothing: latest: 0 and no
+// recovery window.
+func retentionDisabled(p *grpc.TierRetentionPolicy) bool {
+	return p.GetLatest() == 0 && p.GetRecoveryWindow() == ""
+}
+
 // policyFromProto builds the policy.Policy that implements a cluster's
-// stored TierRetentionPolicy. The only strategy today is keep-latest-N; a
-// future retention shape (e.g. time-based) would add a case here rather
-// than changing anything else in the sweep.
+// stored TierRetentionPolicy: a recovery window when set, keep-latest-N
+// otherwise.
 //
-//nolint:ireturn // policy.Policy is the deliberate extension point described above.
+//nolint:ireturn // policy.Policy is the extension point for retention strategies.
 func policyFromProto(p *grpc.TierRetentionPolicy) (policy.Policy, error) {
+	if window := p.GetRecoveryWindow(); window != "" {
+		if p.GetLatest() != 0 {
+			return nil, config.ErrConflictingRetentionPolicy
+		}
+
+		duration, err := config.ParseRecoveryWindow(window)
+		if err != nil {
+			return nil, err
+		}
+
+		return &policy.RecoveryWindowPolicy{Window: duration, Name: window}, nil
+	}
+
 	latest := int(p.GetLatest())
 	if latest < 0 {
 		return nil, fmt.Errorf("%w: got %d", ErrInvalidRetentionLatest, latest)
