@@ -60,7 +60,8 @@ type Options struct {
 	Kopia *KopiaOptions
 
 	// ReadOnly prevents removing the leftovers of an interrupted
-	// initialization, for servers that must not write to a shared repository.
+	// initialization. A read-only server still initializes an empty
+	// repository.
 	ReadOnly bool
 }
 
