@@ -85,7 +85,8 @@ jobs:
           DIGEST: ${{ steps.chart.outputs.digest }}
         run: |
           cosign sign --yes "${CHART}@${DIGEST}"
-          # Check the signature the way users do (see the Helm chart docs)
+          # Check the signature the way users do, see
+          # documentation/web/docs/user/security/verifying_releases.md
           cosign verify "${CHART}@${DIGEST}" \
             --certificate-identity "https://github.com/${GITHUB_WORKFLOW_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \

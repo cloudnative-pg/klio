@@ -28,7 +28,8 @@ runs:
         fi
         for ref in ${refs}; do
           cosign sign --yes --recursive "${ref}"
-          # Check the signature the way users do (see the docs)
+          # Check the signature the way users do, see
+          # documentation/web/docs/user/security/verifying_releases.md
           cosign verify "${ref}" \
             --certificate-identity "https://github.com/${GITHUB_WORKFLOW_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \

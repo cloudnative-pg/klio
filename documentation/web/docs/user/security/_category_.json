@@ -1,0 +1,10 @@
+{
+  "label": "Security",
+  "position": 93,
+  "collapsed": true,
+  "collapsible": true,
+  "link": {
+    "type": "generated-index",
+    "description": "How to report a vulnerability, the security features Klio provides, and how to verify the artifacts of a release."
+  }
+}
