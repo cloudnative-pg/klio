@@ -159,6 +159,14 @@
       "groupName": "all sagikazarmark daggerverse dependencies"
     },
     {
+      "description": "Task requires the root Taskfile and the included ci-machinery Taskfiles to declare the same version, so their updates share a PR",
+      "matchPackageNames": [
+        "go-task/task",
+        "https://github.com/cloudnative-pg/ci-machinery"
+      ],
+      "groupName": "go-task and ci-machinery"
+    },
+    {
       "matchDatasources": [
         "go"
       ],
