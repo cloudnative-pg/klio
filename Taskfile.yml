@@ -515,7 +515,7 @@ tasks:
     cmds:
       - >
         GITHUB_REF= dagger -s call -m github.com/cloudnative-pg/daggerverse/uncommitted@${DAGGER_UNCOMMITTED_SHA}
-        check-uncommitted --source . stdout
+        check-uncommitted --source .
 
   internal:licenses:
     desc: Generate licenses
