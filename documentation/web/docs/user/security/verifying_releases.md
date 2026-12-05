@@ -64,11 +64,11 @@ To verify the Klio image:
 
 <!-- x-release-please-start-version -->
 ```sh
-DIGEST=$(docker buildx imagetools inspect ghcr.io/cloudnative-pg/klio:v0.0.21 \
+DIGEST=$(docker buildx imagetools inspect ghcr.io/cloudnative-pg/klio:v0.1.0 \
   --format '{{ .Manifest.Digest }}')
 
 cosign verify "ghcr.io/cloudnative-pg/klio@${DIGEST}" \
-  --certificate-identity="https://github.com/cloudnative-pg/klio/.github/workflows/release-publish.yml@refs/tags/v0.0.21" \
+  --certificate-identity="https://github.com/cloudnative-pg/klio/.github/workflows/release-publish.yml@refs/tags/v0.1.0" \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
 ```
 <!-- x-release-please-end -->
@@ -94,11 +94,11 @@ chart:
 
 <!-- x-release-please-start-version -->
 ```sh
-DIGEST=$(docker buildx imagetools inspect ghcr.io/cloudnative-pg/klio-operator-chart:0.0.21 \
+DIGEST=$(docker buildx imagetools inspect ghcr.io/cloudnative-pg/klio-operator-chart:0.1.0 \
   --format '{{ .Manifest.Digest }}')
 
 cosign verify "ghcr.io/cloudnative-pg/klio-operator-chart@${DIGEST}" \
-  --certificate-identity="https://github.com/cloudnative-pg/klio/.github/workflows/release-publish.yml@refs/tags/v0.0.21" \
+  --certificate-identity="https://github.com/cloudnative-pg/klio/.github/workflows/release-publish.yml@refs/tags/v0.1.0" \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
 ```
 <!-- x-release-please-end -->
@@ -123,13 +123,13 @@ To verify the Klio image, pass its digest:
 
 <!-- x-release-please-start-version -->
 ```sh
-DIGEST=$(docker buildx imagetools inspect ghcr.io/cloudnative-pg/klio:v0.0.21 \
+DIGEST=$(docker buildx imagetools inspect ghcr.io/cloudnative-pg/klio:v0.1.0 \
   --format '{{ .Manifest.Digest }}')
 
 gh attestation verify "oci://ghcr.io/cloudnative-pg/klio@${DIGEST}" \
   --repo cloudnative-pg/klio \
   --signer-workflow cloudnative-pg/klio/.github/workflows/release-publish.yml \
-  --source-ref refs/tags/v0.0.21
+  --source-ref refs/tags/v0.1.0
 ```
 <!-- x-release-please-end -->
 
@@ -143,14 +143,14 @@ pass the file. For example, for the `linux/amd64` archive:
 
 <!-- x-release-please-start-version -->
 ```sh
-gh release download v0.0.21 \
+gh release download v0.1.0 \
   --repo cloudnative-pg/klio \
   --pattern klio_Linux_x86_64.tar.gz
 
 gh attestation verify klio_Linux_x86_64.tar.gz \
   --repo cloudnative-pg/klio \
   --signer-workflow cloudnative-pg/klio/.github/workflows/release-publish.yml \
-  --source-ref refs/tags/v0.0.21
+  --source-ref refs/tags/v0.1.0
 ```
 <!-- x-release-please-end -->
 
@@ -178,7 +178,7 @@ To list the name and version of each package in the image:
 
 <!-- x-release-please-start-version -->
 ```sh
-docker buildx imagetools inspect ghcr.io/cloudnative-pg/klio:v0.0.21 \
+docker buildx imagetools inspect ghcr.io/cloudnative-pg/klio:v0.1.0 \
   --format '{{ json (index .SBOM "linux/amd64").SPDX }}' |
   jq -r '.packages[] | "\(.name) \(.versionInfo)"'
 ```
@@ -193,7 +193,7 @@ To print the source repository and the commit the image was built from:
 
 <!-- x-release-please-start-version -->
 ```sh
-docker buildx imagetools inspect ghcr.io/cloudnative-pg/klio:v0.0.21 \
+docker buildx imagetools inspect ghcr.io/cloudnative-pg/klio:v0.1.0 \
   --format '{{ json (index .Provenance "linux/amd64").SLSA }}' |
   jq '.runDetails.metadata.buildkit_metadata.vcs'
 ```
