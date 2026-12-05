@@ -182,6 +182,7 @@ QueueStatusResponse
 RECOVERABLE
 RPO
 ReadOnly
+RecoveryWindow
 RefreshRequest
 RefreshResult
 RequestWALStart

@@ -95,7 +95,8 @@ runner.RegisterFeature(BackupFromPrimary(ns))
 
 // Serial execution (for tests sharing resources)
 runner.RegisterFeature(
-    Tier2Retention(ns),
+    OperatorOTELMetrics(ns, testCfg.OperatorNamespace,
+        testCfg.OperatorAppLabel, testCfg.OperatorSubscription),
     runner.WithSerialExecution(),
 )
 
@@ -153,6 +154,10 @@ Klio-only assertions) must live outside `machinery` — e.g. under
   - Tier annotations (`core/internal/client/klioclient/kopia/multiconnect.go`)
     ↔ `operator/test/klio/features/retention.go`,
     `operator/test/klio/conditions/conditions.go`
+  - Backup metadata JSON fields (`core/internal/client/klioclient/data.go`),
+    backup part names (`core/internal/client/klioclient/kopia/list.go`) and
+    the retention policy protobuf fields (`core/proto/klio_wal.proto`) ↔
+    `operator/test/klio/features/recovery_window_retention.go`
 
 - When you change a metric in `core/internal/opentelemetry/catalog.go`
   (rename, add, remove, or change a metric's unit, type, or attributes),

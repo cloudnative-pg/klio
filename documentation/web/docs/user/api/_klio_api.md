@@ -206,7 +206,8 @@ _Appears in:_
 
 
 
-RetentionPolicy defines how many backups we should keep.
+RetentionPolicy defines which backups we should keep. Latest and
+RecoveryWindow are mutually exclusive.
 
 
 
@@ -217,6 +218,7 @@ _Appears in:_
 | Field | Description | Required | Default | Validation |
 | --- | --- | --- | --- | --- |
 | `latest` _integer_ | Latest is the number of latest backups to keep. Zero disables<br />retention: every backup is kept, the same as leaving this policy unset. |  |  | Minimum: 0 <br />Optional: \{\} <br /> |
+| `recoveryWindow` _string_ | RecoveryWindow keeps the backups needed to recover to any point in<br />time within this window: every backup completed within it, plus the<br />newest one completed before it. It is a positive integer followed by<br />`d` (days), `w` (weeks) or `m` (months of 31 days), e.g. `30d`. |  |  | Pattern: `^[1-9][0-9]*[dwm]$` <br />Optional: \{\} <br /> |
 
 
 #### S3Configuration

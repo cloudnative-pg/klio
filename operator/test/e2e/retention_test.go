@@ -36,6 +36,7 @@ import (
 	"sigs.k8s.io/e2e-framework/pkg/envconf"
 
 	kliov1alpha1 "github.com/cloudnative-pg/klio/operator/api/v1alpha1"
+	"github.com/cloudnative-pg/klio/operator/internal/cnpgi"
 	klioFeatures "github.com/cloudnative-pg/klio/operator/test/klio/features"
 	"github.com/cloudnative-pg/klio/operator/test/klio/infra"
 	"github.com/cloudnative-pg/klio/operator/test/klio/testconfig"
@@ -148,13 +149,48 @@ func (s *retentionScenario) Teardown(
 	return ctx
 }
 
+const (
+	retentionClusterName = "pg-retention"
+	retentionRustFSName  = "rustfs"
+	retentionS3Prefix    = "tier2"
+)
+
 // newRetentionFeatureConfig creates a new retention feature configuration.
 // It configures a single-instance cluster with tier1 latest=tier1Keep and
 // tier2 latest=tier2Keep, and takes one more backup than the larger of the
 // two so both tiers' retention is exercised.
 func newRetentionFeatureConfig(name, namespace string, tier1Keep, tier2Keep int32) klioFeatures.RetentionFeatureConfig {
+	scenario := newRetentionScenario(name, namespace,
+		&kliov1alpha1.RetentionPolicy{Latest: new(tier1Keep)},
+		&kliov1alpha1.RetentionPolicy{Latest: new(tier2Keep)},
+		max(tier1Keep, tier2Keep)+1)
+
+	return klioFeatures.RetentionFeatureConfig{
+		Name:         name,
+		Setup:        scenario.Setup,
+		Teardown:     scenario.Teardown,
+		Backups:      scenario.backups,
+		KlioServer:   scenario.klioServer,
+		Namespace:    namespace,
+		Tier1Keep:    tier1Keep,
+		Tier2Keep:    tier2Keep,
+		ClusterName:  retentionClusterName,
+		S3BucketName: rustfs.RustFSBucketName,
+		S3Prefix:     retentionS3Prefix,
+		RustFSName:   retentionRustFSName,
+	}
+}
+
+// newRetentionScenario builds a single-instance cluster backed up to a Klio
+// server with tier2, with the given tier1 and tier2 retention policies, and
+// backupCount backups to take.
+func newRetentionScenario(
+	name, namespace string,
+	tier1Policy, tier2Policy *kliov1alpha1.RetentionPolicy,
+	backupCount int32,
+) *retentionScenario {
 	const (
-		cnpgClusterName = "pg-retention"
+		cnpgClusterName = retentionClusterName
 		klioServerName  = "klio"
 
 		selfSignedIssuerName  = "selfsigned-issuer"
@@ -163,7 +199,7 @@ func newRetentionFeatureConfig(name, namespace string, tier1Keep, tier2Keep int3
 		serverCertificateName = klioServerName + "-server"
 		clientCertName        = cnpgClusterName + "-client"
 
-		rustfsName                = "rustfs"
+		rustfsName                = retentionRustFSName
 		rustfsSecretName          = rustfsName + "-secret"
 		rustfsConfigMapName       = rustfsName + "-config"
 		rustfsCreateBucketJobName = rustfsName
@@ -173,7 +209,7 @@ func newRetentionFeatureConfig(name, namespace string, tier1Keep, tier2Keep int3
 
 		pluginConfigurationName = "klio-plugin-configuration"
 
-		s3Prefix = "tier2"
+		s3Prefix = retentionS3Prefix
 	)
 
 	namespaceObj := &corev1.Namespace{
@@ -231,9 +267,8 @@ func newRetentionFeatureConfig(name, namespace string, tier1Keep, tier2Keep int3
 		},
 	)
 
-	// Single-instance cluster: tier1 keeps latest=1, so a single instance
-	// keeps the WAL-floor assertion unambiguous (no standby archiving of
-	// its own).
+	// Single-instance cluster: keeps the WAL-floor assertions unambiguous
+	// (no standby archiving of its own).
 	cnpgCluster := cnpg.GetCnpgClusterObject(
 		cnpgClusterName, namespace, 1, pluginConfigurationName,
 		cnpg.ClusterTemplateOptions{StorageClass: testCfg.StorageClass})
@@ -242,27 +277,20 @@ func newRetentionFeatureConfig(name, namespace string, tier1Keep, tier2Keep int3
 		pluginConfigurationName,
 		namespace,
 		klio.PluginConfigurationTemplateOptions{
-			ServerCertificate:   serverCertificate,
-			ServerCACertificate: caCertificate,
-			ClientCertificate:   userCertificate,
-			ClusterName:         cnpgClusterName,
-			EnableTier2Backup:   true,
-			EnableTier2Recovery: false,
-			Mode:                kliov1alpha1.ModeStandard,
-			Tier2RetentionPolicy: &kliov1alpha1.RetentionPolicy{
-				Latest: new(tier2Keep),
-			},
+			ServerCertificate:    serverCertificate,
+			ServerCACertificate:  caCertificate,
+			ClientCertificate:    userCertificate,
+			ClusterName:          cnpgClusterName,
+			EnableTier2Backup:    true,
+			EnableTier2Recovery:  false,
+			Mode:                 kliov1alpha1.ModeStandard,
+			Tier2RetentionPolicy: tier2Policy,
 		},
 	)
 	klioPluginConfig.Spec.Tier1 = &kliov1alpha1.Tier1PluginConfiguration{
-		RetentionPolicy: &kliov1alpha1.RetentionPolicy{
-			Latest: new(tier1Keep),
-		},
+		RetentionPolicy: tier1Policy,
 	}
 
-	// Take one more backup than the larger of the two retention values, so
-	// both tiers are forced to prune at least once.
-	backupCount := max(tier1Keep, tier2Keep) + 1
 	backups := make([]*cnpgv1.Backup, 0, backupCount)
 	for i := range backupCount {
 		backupName := fmt.Sprintf("test-backup-%d", i+1)
@@ -291,29 +319,17 @@ func newRetentionFeatureConfig(name, namespace string, tier1Keep, tier2Keep int3
 		name:                  name,
 	}
 
-	return klioFeatures.RetentionFeatureConfig{
-		Name:         name,
-		Setup:        scenario.Setup,
-		Teardown:     scenario.Teardown,
-		Backups:      backups,
-		KlioServer:   klioServer,
-		Namespace:    namespace,
-		Tier1Keep:    tier1Keep,
-		Tier2Keep:    tier2Keep,
-		ClusterName:  cnpgClusterName,
-		S3BucketName: rustfs.RustFSBucketName,
-		S3Prefix:     s3Prefix,
-		RustFSName:   rustfsName,
-	}
+	return scenario
 }
 
-// Retention returns a RetentionFeature verifying that tier1 and tier2
-// backup and WAL retention converge together: tier1 keeps only its latest
-// backup, tier2 keeps its latest two, and each tier's oldest remaining WAL
-// segment matches what its surviving backups require.
-func Retention(namespace string) *klioFeatures.RetentionFeature {
+// LatestRetention returns a RetentionFeature verifying that tier1 and tier2
+// backup and WAL retention converge together with a latest retention
+// policy: tier1 keeps only its latest backup, tier2 keeps its latest two,
+// and each tier's oldest remaining WAL segment matches what its surviving
+// backups require.
+func LatestRetention(namespace string) *klioFeatures.RetentionFeature {
 	return klioFeatures.NewRetentionFeature(
-		newRetentionFeatureConfig("Retention", namespace, 1, 2))
+		newRetentionFeatureConfig("LatestRetention", namespace, 1, 2))
 }
 
 // RelayTighterTier2Retention returns a RelayFeature verifying the relay
@@ -325,4 +341,48 @@ func Retention(namespace string) *klioFeatures.RetentionFeature {
 func RelayTighterTier2Retention(namespace string) *klioFeatures.RelayFeature {
 	return klioFeatures.NewRelayFeature(
 		newRetentionFeatureConfig("RelayTighterTier2Retention", namespace, 2, 1))
+}
+
+// RecoveryWindowRetention returns a RecoveryWindowRetentionFeature verifying
+// a recoveryWindow retention policy on both tiers: the windows reach the
+// Klio server. Two backups
+// are planted on both tiers, completed 10 and 5 days ago: tier1 (1d) keeps
+// the 5-day-old one, the newest before its window, and deletes the other;
+// tier2 (1w) keeps both, since the 10-day-old one is the newest before its
+// window.
+func RecoveryWindowRetention(namespace string) *klioFeatures.RecoveryWindowRetentionFeature {
+	const (
+		name        = "RecoveryWindowRetention"
+		tier1Window = "1d"
+		tier2Window = "1w"
+		backupCount = 3
+		day         = 24 * time.Hour
+	)
+
+	scenario := newRetentionScenario(name, namespace,
+		&kliov1alpha1.RetentionPolicy{RecoveryWindow: tier1Window},
+		&kliov1alpha1.RetentionPolicy{RecoveryWindow: tier2Window},
+		backupCount)
+
+	return klioFeatures.NewRecoveryWindowRetentionFeature(klioFeatures.RecoveryWindowRetentionFeatureConfig{
+		Name:                name,
+		Setup:               scenario.Setup,
+		Teardown:            scenario.Teardown,
+		Backups:             scenario.backups,
+		KlioServer:          scenario.klioServer,
+		Namespace:           namespace,
+		InstancePodName:     retentionClusterName + "-1",
+		PluginContainerName: cnpgi.KlioPluginContainerName,
+		ClientConfigPath:    "/var/lib/postgresql/klio/klio-archive",
+		ClusterName:         retentionClusterName,
+		Tier1Window:         tier1Window,
+		Tier2Window:         tier2Window,
+		OldBackups: []klioFeatures.OldBackup{
+			{Name: "old-backup-1", StoppedAgo: 10 * day},
+			{Name: "old-backup-2", StoppedAgo: 5 * day},
+		},
+		Tier1Kept:    backupCount + 1,
+		Tier2Kept:    backupCount + 2,
+		Tier1Deleted: []string{"old-backup-1"},
+	})
 }
