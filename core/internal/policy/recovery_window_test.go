@@ -74,6 +74,24 @@ func TestRecoveryWindowPolicyEvaluate(t *testing.T) {
 			want:    []string{"b2", "b3"},
 		},
 		{
+			name: "keeps a long backup that completed inside the window",
+			days: 1,
+			backups: klioclient.BackupList{
+				{Name: "a", StartedAt: now.Add(-30 * time.Hour).Unix(), StoppedAt: now.Add(-2 * time.Hour).Unix()},
+				{Name: "b", StartedAt: now.Add(-29 * time.Hour).Unix(), StoppedAt: now.Add(-28 * time.Hour).Unix()},
+			},
+			want: []string{"b", "a"},
+		},
+		{
+			name: "keeps the backup that completed last before the window as base",
+			days: 1,
+			backups: klioclient.BackupList{
+				{Name: "c", StartedAt: now.Add(-40 * time.Hour).Unix(), StoppedAt: now.Add(-26 * time.Hour).Unix()},
+				{Name: "d", StartedAt: now.Add(-39 * time.Hour).Unix(), StoppedAt: now.Add(-38 * time.Hour).Unix()},
+			},
+			want: []string{"c"},
+		},
+		{
 			name:    "zero days keeps every backup",
 			days:    0,
 			backups: klioclient.BackupList{backup("b1", 30*day), backup("b2", day)},

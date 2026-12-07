@@ -20,6 +20,7 @@ SPDX-License-Identifier: Apache-2.0
 package policy
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"time"
@@ -45,7 +46,11 @@ func (p *RecoveryWindowPolicy) Evaluate(backupList klioclient.BackupList) kliocl
 
 	windowStart := time.Now().UTC().AddDate(0, 0, -p.Days).Unix()
 
-	backupList.SortByAscendingTime()
+	// The window is about when a backup completed: order by StoppedAt, as
+	// overlapping backups can complete in a different order than they started.
+	slices.SortFunc(backupList, func(a, b klioclient.BackupMetadata) int {
+		return cmp.Compare(a.StoppedAt, b.StoppedAt)
+	})
 
 	// The newest backup completed before the window start is the base for
 	// recovering to the window start: everything older can go.
