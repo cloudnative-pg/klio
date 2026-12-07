@@ -110,6 +110,18 @@ func TestSortByCompletionTime(t *testing.T) {
 		list.SortByCompletionTime()
 		assert.Equal(t, BackupList{b, a}, list)
 	})
+
+	t.Run("breaks ties by start time and name", func(t *testing.T) {
+		// All three completed in the same second: b started first, then a
+		// and c started together and are ordered by name.
+		a := BackupMetadata{Name: "a", StartedAt: 90, StoppedAt: 100}
+		b := BackupMetadata{Name: "b", StartedAt: 80, StoppedAt: 100}
+		c := BackupMetadata{Name: "c", StartedAt: 90, StoppedAt: 100}
+		for _, list := range []BackupList{{a, b, c}, {c, b, a}, {b, c, a}} {
+			list.SortByCompletionTime()
+			assert.Equal(t, BackupList{b, a, c}, list)
+		}
+	})
 }
 
 func TestGetLatestBackup(t *testing.T) {

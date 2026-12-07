@@ -131,10 +131,15 @@ func (l BackupList) SortByAscendingTime() {
 
 // SortByCompletionTime sorts the backup list by completion time (StoppedAt),
 // oldest first. Overlapping backups can complete in a different order than
-// they started.
+// they started. Ties are broken by StartedAt and Name, so the order does not
+// depend on the input order.
 func (l BackupList) SortByCompletionTime() {
 	slices.SortFunc(l, func(a, b BackupMetadata) int {
-		return cmp.Compare(a.StoppedAt, b.StoppedAt)
+		return cmp.Or(
+			cmp.Compare(a.StoppedAt, b.StoppedAt),
+			cmp.Compare(a.StartedAt, b.StartedAt),
+			cmp.Compare(a.Name, b.Name),
+		)
 	})
 }
 
