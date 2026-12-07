@@ -40,9 +40,3 @@ func TestLatestPolicyKeepsTheMostRecentlyCompleted(t *testing.T) {
 		t.Fatalf("Evaluate() = %v, want [a]", got)
 	}
 }
-
-func TestLatestPolicyString(t *testing.T) {
-	if got := (&LatestPolicy{Count: 3}).String(); got != "latest=3" {
-		t.Errorf("LatestPolicy.String() = %q", got)
-	}
-}

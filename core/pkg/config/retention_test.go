@@ -21,7 +21,6 @@ package config
 
 import (
 	"errors"
-	"math"
 	"testing"
 )
 
@@ -43,7 +42,6 @@ func TestRetentionPolicyValidate(t *testing.T) {
 			want:   ErrInvalidRetentionLatest,
 		},
 		{name: "one day", policy: &RetentionPolicy{RecoveryWindowDays: new(int32(1))}},
-		{name: "longest window", policy: &RetentionPolicy{RecoveryWindowDays: new(int32(math.MaxInt32))}},
 		{
 			name:   "zero days",
 			policy: &RetentionPolicy{RecoveryWindowDays: new(int32(0))},

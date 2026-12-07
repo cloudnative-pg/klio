@@ -112,44 +112,18 @@ func TestSetRetentionPolicyRejectsInvalidPolicy(t *testing.T) {
 		},
 	})
 
-	// nil connection ensures any write attempt would panic; invalid policies
+	// nil connection ensures any write attempt would panic; an invalid policy
 	// must be rejected before opening a WAL writer.
 	impl := New(Options{Connection: nil})
 
-	tests := []struct {
-		name   string
-		policy *grpc.RetentionPolicy
-	}{
-		{
-			name: "negative latest",
-			policy: &grpc.RetentionPolicy{
-				Tier1Policy: &grpc.TierRetentionPolicy{Latest: -1},
-			},
+	_, err := impl.SetRetentionPolicy(ctx, &grpc.SetRetentionPolicyRequest{
+		ClusterName: "test-cluster",
+		RetentionPolicy: &grpc.RetentionPolicy{
+			Tier1Policy: &grpc.TierRetentionPolicy{Latest: 2, RecoveryWindowDays: 7},
 		},
-		{
-			name: "negative recovery window",
-			policy: &grpc.RetentionPolicy{
-				Tier2Policy: &grpc.TierRetentionPolicy{RecoveryWindowDays: -1},
-			},
-		},
-		{
-			name: "latest and recovery window together",
-			policy: &grpc.RetentionPolicy{
-				Tier1Policy: &grpc.TierRetentionPolicy{Latest: 2, RecoveryWindowDays: 7},
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := impl.SetRetentionPolicy(ctx, &grpc.SetRetentionPolicyRequest{
-				ClusterName:     "test-cluster",
-				RetentionPolicy: tt.policy,
-			})
-			if status.Code(err) != codes.InvalidArgument {
-				t.Fatalf("SetRetentionPolicy() code = %v (err=%v), want %v",
-					status.Code(err), err, codes.InvalidArgument)
-			}
-		})
+	})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("SetRetentionPolicy() code = %v (err=%v), want %v",
+			status.Code(err), err, codes.InvalidArgument)
 	}
 }

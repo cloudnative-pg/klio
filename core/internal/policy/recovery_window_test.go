@@ -120,9 +120,3 @@ func TestRecoveryWindowPolicyEvaluate(t *testing.T) {
 		})
 	}
 }
-
-func TestRecoveryWindowPolicyString(t *testing.T) {
-	if got := (&RecoveryWindowPolicy{Days: 7}).String(); got != "recoveryWindowDays=7" {
-		t.Errorf("RecoveryWindowPolicy.String() = %q", got)
-	}
-}

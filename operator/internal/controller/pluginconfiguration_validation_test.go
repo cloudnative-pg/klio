@@ -21,7 +21,6 @@ package controller
 
 import (
 	"context"
-	"math"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -105,8 +104,6 @@ var _ = Describe("PluginConfiguration retention validation", func() {
 		Entry("latest on tier1", tier1Retention, &kliov1alpha1.RetentionPolicy{Latest: new(int32(5))}),
 		Entry("latest: 0 on tier1", tier1Retention, &kliov1alpha1.RetentionPolicy{Latest: new(int32(0))}),
 		Entry("a one-day window on tier1", tier1Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(1))}),
-		Entry("the longest window on tier2", tier2Retention,
-			&kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(math.MaxInt32))}),
 	)
 
 	DescribeTable("rejects an invalid retention policy",

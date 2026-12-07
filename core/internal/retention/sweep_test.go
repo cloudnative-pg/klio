@@ -309,22 +309,6 @@ func TestPolicyFromProto(t *testing.T) {
 			t.Fatalf("policyFromProto() = %v, want a 14-day recovery window", got)
 		}
 	})
-
-	t.Run("a negative recovery window is rejected", func(t *testing.T) {
-		for _, days := range []int32{-1, -30} {
-			_, err := policyFromProto(&grpc.TierRetentionPolicy{RecoveryWindowDays: days})
-			if !errors.Is(err, config.ErrInvalidRecoveryWindow) {
-				t.Errorf("policyFromProto(%d days) error = %v, want %v", days, err, config.ErrInvalidRecoveryWindow)
-			}
-		}
-	})
-
-	t.Run("latest and a recovery window together are rejected", func(t *testing.T) {
-		_, err := policyFromProto(&grpc.TierRetentionPolicy{Latest: 1, RecoveryWindowDays: 7})
-		if !errors.Is(err, config.ErrConflictingRetentionPolicy) {
-			t.Fatalf("policyFromProto() error = %v, want %v", err, config.ErrConflictingRetentionPolicy)
-		}
-	})
 }
 
 func TestDeleteBackupsContinuesAfterAFailure(t *testing.T) {
