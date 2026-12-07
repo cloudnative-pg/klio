@@ -57,7 +57,7 @@ func BackupsToRelay(
 	missing.SortByAscendingTime()
 
 	// What tier2 holds once every missing backup is there and the sweep
-	// has run. Evaluate sorts and slices in place: give it its own slice.
+	// has run.
 	kept := backupNameSet(evaluator.Evaluate(slices.Concat(tier2, missing)))
 
 	names := make([]string, 0, len(missing))

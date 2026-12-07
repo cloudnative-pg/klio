@@ -21,7 +21,6 @@ package policy
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
 )
@@ -39,15 +38,13 @@ func (p *LatestPolicy) Evaluate(backupList klioclient.BackupList) klioclient.Bac
 		return backupList
 	}
 
-	backupList = slices.Clone(backupList)
-
-	backupList.SortByCompletionTime()
+	sorted := backupList.SortedByCompletionTime()
 	// Keep only the latest 'Count' backups
-	if len(backupList) > p.Count {
-		backupList = backupList[len(backupList)-p.Count:]
+	if len(sorted) > p.Count {
+		sorted = sorted[len(sorted)-p.Count:]
 	}
 
-	return backupList
+	return sorted
 }
 
 // String implements fmt.Stringer.

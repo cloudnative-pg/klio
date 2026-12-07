@@ -21,7 +21,6 @@ package policy
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
@@ -41,22 +40,20 @@ func (p *RecoveryWindowPolicy) Evaluate(backupList klioclient.BackupList) kliocl
 		return backupList
 	}
 
-	backupList = slices.Clone(backupList)
-
 	windowStart := time.Now().UTC().AddDate(0, 0, -p.Days).Unix()
 
-	backupList.SortByCompletionTime()
+	sorted := backupList.SortedByCompletionTime()
 
 	// The newest backup completed before the window start is the base for
 	// recovering to the window start: everything older can go.
 	first := 0
-	for i, b := range backupList {
+	for i, b := range sorted {
 		if b.StoppedAt < windowStart {
 			first = i
 		}
 	}
 
-	return backupList[first:]
+	return sorted[first:]
 }
 
 // String implements fmt.Stringer.

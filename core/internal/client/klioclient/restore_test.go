@@ -101,14 +101,14 @@ func TestSortByAscendingTime(t *testing.T) {
 	})
 }
 
-func TestSortByCompletionTime(t *testing.T) {
-	t.Run("orders by completion time, not start time", func(t *testing.T) {
+func TestSortedByCompletionTime(t *testing.T) {
+	t.Run("orders by completion time without mutating input", func(t *testing.T) {
 		// a started first but completed last.
 		a := BackupMetadata{Name: "a", StartedAt: 100, StoppedAt: 400}
 		b := BackupMetadata{Name: "b", StartedAt: 200, StoppedAt: 300}
 		list := BackupList{a, b}
-		list.SortByCompletionTime()
-		assert.Equal(t, BackupList{b, a}, list)
+		assert.Equal(t, BackupList{b, a}, list.SortedByCompletionTime())
+		assert.Equal(t, BackupList{a, b}, list)
 	})
 
 	t.Run("breaks ties by start time and name", func(t *testing.T) {
@@ -118,8 +118,7 @@ func TestSortByCompletionTime(t *testing.T) {
 		b := BackupMetadata{Name: "b", StartedAt: 80, StoppedAt: 100}
 		c := BackupMetadata{Name: "c", StartedAt: 90, StoppedAt: 100}
 		for _, list := range []BackupList{{a, b, c}, {c, b, a}, {b, c, a}} {
-			list.SortByCompletionTime()
-			assert.Equal(t, BackupList{b, a, c}, list)
+			assert.Equal(t, BackupList{b, a, c}, list.SortedByCompletionTime())
 		}
 	})
 }

@@ -129,21 +129,25 @@ func (l BackupList) SortByAscendingTime() {
 	})
 }
 
-// SortByCompletionTime sorts the backup list by completion time (StoppedAt),
-// oldest first. Overlapping backups can complete in a different order than
-// they started. Ties are broken by StartedAt and Name, so the order does not
-// depend on the input order.
-func (l BackupList) SortByCompletionTime() {
-	slices.SortFunc(l, func(a, b BackupMetadata) int {
+// SortedByCompletionTime returns a copy of the backup list sorted by
+// completion time (StoppedAt), oldest first. Overlapping backups can complete
+// in a different order than they started. Ties are broken by StartedAt and
+// Name, so the order does not depend on the input order.
+func (l BackupList) SortedByCompletionTime() BackupList {
+	sorted := slices.Clone(l)
+	slices.SortFunc(sorted, func(a, b BackupMetadata) int {
 		return cmp.Or(
 			cmp.Compare(a.StoppedAt, b.StoppedAt),
 			cmp.Compare(a.StartedAt, b.StartedAt),
 			cmp.Compare(a.Name, b.Name),
 		)
 	})
+
+	return sorted
 }
 
-// GetLatestBackup gets the latest backup.
+// GetLatestBackup gets the most recently started backup: it needs the least
+// WAL to replay.
 func (l BackupList) GetLatestBackup() *BackupMetadata {
 	if len(l) == 0 {
 		return nil
