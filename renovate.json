@@ -19,7 +19,9 @@
     "**/examples/**",
     "**/__tests__/**",
     "**/tests/**",
-    "**/__fixtures__/**"
+    "**/__fixtures__/**",
+    "core/licenses/**",
+    "operator/licenses/**"
   ],
   "gomod": {
     "ignorePaths": [
