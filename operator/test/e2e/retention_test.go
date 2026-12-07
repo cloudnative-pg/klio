@@ -373,7 +373,7 @@ func RecoveryWindowRetention(namespace string) *klioFeatures.RecoveryWindowReten
 		Namespace:           namespace,
 		InstancePodName:     retentionClusterName + "-1",
 		PluginContainerName: cnpgi.KlioPluginContainerName,
-		ClientConfigPath:    "/var/lib/postgresql/klio/klio-archive",
+		ClientConfigPath:    klioClientConfigPath,
 		ClusterName:         retentionClusterName,
 		Tier1WindowDays:     tier1WindowDays,
 		Tier2WindowDays:     tier2WindowDays,
