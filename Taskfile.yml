@@ -1697,7 +1697,7 @@ tasks:
       ALPINE_K8S_VERSION: 1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
       # TODO: remove the HELM_VERSION once the new alpine/k8s image fixes the issue that caused this PR: https://github.com/cloudnative-pg/klio/pull/57
       # renovate: datasource=github-releases depName=helm/helm versioning=semver
-      HELM_VERSION: 'v4.3.2'
+      HELM_VERSION: 'v4.3.3'
       # renovate: datasource=helm depName=cert-manager versioning=semver registryUrl=https://charts.jetstack.io
       CERT_MANAGER_VERSION: 'v1.21.3'
       # Cache busting timestamp to prevent Dagger from caching helm deployments
