@@ -25,7 +25,9 @@
   ],
   "gomod": {
     "ignorePaths": [
-      "**/dagger/**"
+      "**/dagger/**",
+      "core/licenses/**",
+      "operator/licenses/**"
     ]
   },
   "kustomize": {
