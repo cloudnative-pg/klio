@@ -26,7 +26,6 @@ import (
 	"strings"
 
 	"github.com/cloudnative-pg/machinery/pkg/log"
-	"go.opentelemetry.io/contrib/detectors/autodetect"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
@@ -104,18 +103,18 @@ func buildK8sResource(ctx context.Context) *resource.Resource {
 
 // detectAdditionalResources detects additional resource attributes using the configured detectors.
 // The detectors are specified in the OTEL_RESOURCE_DETECTORS environment variable as a comma-separated list.
-// The available detectors are defined in the "go.opentelemetry.io/contrib/detectors/autodetect" package.
+// The available detectors are listed in detectorRegistry.
 func detectAdditionalResources(ctx context.Context) (*resource.Resource, error) {
-	detectors, ok := os.LookupEnv(resourceDetectorEnvVar)
-	if !ok || detectors == "" {
+	value, ok := os.LookupEnv(resourceDetectorEnvVar)
+	if !ok || value == "" {
 		return nil, nil
 	}
 
-	names := strings.Split(detectors, ",")
-	ids := make([]autodetect.ID, 0, len(names))
+	names := strings.Split(value, ",")
+	ids := make([]string, 0, len(names))
 	for _, name := range names {
 		if trimmedName := strings.TrimSpace(name); trimmedName != "" {
-			ids = append(ids, autodetect.ID(trimmedName))
+			ids = append(ids, trimmedName)
 		}
 	}
 
@@ -123,10 +122,10 @@ func detectAdditionalResources(ctx context.Context) (*resource.Resource, error) 
 		return nil, nil
 	}
 
-	detector, err := autodetect.Detector(ids...)
+	detectors, err := buildDetectors(ids)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create detector for %v: %w", ids, err)
 	}
 
-	return detector.Detect(ctx)
+	return resource.New(ctx, resource.WithDetectors(detectors...))
 }
