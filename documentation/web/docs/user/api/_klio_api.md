@@ -207,9 +207,10 @@ _Appears in:_
 
 
 RetentionPolicy defines which backups we should keep. Latest and
-RecoveryWindow are mutually exclusive.
+RecoveryWindowDays are mutually exclusive.
 
-
+_Validation:_
+- AtMostOneOf: [latest recoveryWindowDays]
 
 _Appears in:_
 - [Tier1PluginConfiguration](#tier1pluginconfiguration)
@@ -218,7 +219,7 @@ _Appears in:_
 | Field | Description | Required | Default | Validation |
 | --- | --- | --- | --- | --- |
 | `latest` _integer_ | Latest is the number of latest backups to keep. Zero disables<br />retention: every backup is kept, the same as leaving this policy unset. |  |  | Minimum: 0 <br />Optional: \{\} <br /> |
-| `recoveryWindow` _string_ | RecoveryWindow keeps the backups needed to recover to any point in<br />time within this window: every backup completed within it, plus the<br />newest one completed before it. It is a positive integer followed by<br />`d` (days), `w` (weeks) or `m` (months of 31 days), e.g. `30d`. |  |  | Pattern: `^[1-9][0-9]*[dwm]$` <br />Optional: \{\} <br /> |
+| `recoveryWindowDays` _integer_ | RecoveryWindowDays keeps the backups needed to recover to any point in<br />time within this many days: every backup completed within the window,<br />plus the newest one completed before it. |  |  | Minimum: 1 <br />Optional: \{\} <br /> |
 
 
 #### S3Configuration
@@ -405,7 +406,7 @@ _Appears in:_
 
 | Field | Description | Required | Default | Validation |
 | --- | --- | --- | --- | --- |
-| `retention` _[RetentionPolicy](#retentionpolicy)_ | RetentionPolicy defines how many backups we should keep |  |  | Optional: \{\} <br /> |
+| `retention` _[RetentionPolicy](#retentionpolicy)_ | RetentionPolicy defines how many backups we should keep |  |  | AtMostOneOf: [latest recoveryWindowDays] <br />Optional: \{\} <br /> |
 | `compression` _[CompressionPolicy](#compressionpolicy)_ | Compression defines the compression policy applied to this cluster's<br />base backups on tier1. It overrides the tier1 repository-wide policy<br />configured on the Server. |  |  | Optional: \{\} <br /> |
 
 
@@ -442,7 +443,7 @@ _Appears in:_
 | --- | --- | --- | --- | --- |
 | `enableBackup` _boolean_ | EnableBackup controls whether WAL and base backups should be stored in tier2 |  |  | Optional: \{\} <br /> |
 | `enableRecovery` _boolean_ | EnableRecovery controls whether tier2 should be included in the recovery source list |  |  | Optional: \{\} <br /> |
-| `retention` _[RetentionPolicy](#retentionpolicy)_ | RetentionPolicy defines how many backups we should keep |  |  | Optional: \{\} <br /> |
+| `retention` _[RetentionPolicy](#retentionpolicy)_ | RetentionPolicy defines how many backups we should keep |  |  | AtMostOneOf: [latest recoveryWindowDays] <br />Optional: \{\} <br /> |
 | `compression` _[CompressionPolicy](#compressionpolicy)_ | Compression defines the compression policy applied to this cluster's<br />base backups on tier2. It overrides the tier2 repository-wide policy<br />configured on the Server. |  |  | Optional: \{\} <br /> |
 
 

@@ -338,22 +338,22 @@ func TestGenerateConfig(t *testing.T) {
 				ClusterName:   testClusterName,
 				Tier1: &kliov1alpha1.Tier1PluginConfiguration{
 					RetentionPolicy: &kliov1alpha1.RetentionPolicy{
-						RecoveryWindow: "7d",
+						RecoveryWindowDays: new(int32(7)),
 					},
 				},
 				Tier2: &kliov1alpha1.Tier2PluginConfiguration{
 					EnableBackup: true,
 					RetentionPolicy: &kliov1alpha1.RetentionPolicy{
-						RecoveryWindow: "3m",
+						RecoveryWindowDays: new(int32(93)),
 					},
 				},
 			},
 			configKey: ArchiveConfigKey,
 			assertions: func(t *testing.T, cfg *config.Data) {
 				t.Helper()
-				assert.Equal(t, "7d", cfg.Tier1RetentionPolicy.RecoveryWindow)
+				assert.Equal(t, new(int32(7)), cfg.Tier1RetentionPolicy.RecoveryWindowDays)
 				assert.Nil(t, cfg.Tier1RetentionPolicy.Latest)
-				assert.Equal(t, "3m", cfg.Tier2RetentionPolicy.RecoveryWindow)
+				assert.Equal(t, new(int32(93)), cfg.Tier2RetentionPolicy.RecoveryWindowDays)
 			},
 		},
 		{

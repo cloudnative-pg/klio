@@ -28,7 +28,7 @@ import (
 )
 
 func TestRecoveryWindowPolicyEvaluate(t *testing.T) {
-	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	now := time.Now()
 	day := 24 * time.Hour
 
 	// backup returns a backup that started an hour before it stopped,
@@ -45,43 +45,43 @@ func TestRecoveryWindowPolicyEvaluate(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		window  time.Duration
+		days    int
 		backups klioclient.BackupList
 		want    []string
 	}{
 		{
 			name:    "keeps the newest backup before the window and every backup inside it",
-			window:  7 * day,
+			days:    7,
 			backups: klioclient.BackupList{backup("b1", 10*day), backup("b2", 8*day), backup("b3", 5*day), backup("b4", day)},
 			want:    []string{"b2", "b3", "b4"},
 		},
 		{
 			name:    "keeps every backup when all are inside the window",
-			window:  7 * day,
+			days:    7,
 			backups: klioclient.BackupList{backup("b1", 3*day), backup("b2", 2*day)},
 			want:    []string{"b1", "b2"},
 		},
 		{
 			name:    "keeps only the newest backup when all are before the window",
-			window:  7 * day,
+			days:    7,
 			backups: klioclient.BackupList{backup("b1", 30*day), backup("b2", 20*day), backup("b3", 10*day)},
 			want:    []string{"b3"},
 		},
 		{
 			name:    "sorts unordered input",
-			window:  7 * day,
+			days:    7,
 			backups: klioclient.BackupList{backup("b3", day), backup("b1", 10*day), backup("b2", 8*day)},
 			want:    []string{"b2", "b3"},
 		},
 		{
-			name:    "a zero window keeps every backup",
-			window:  0,
+			name:    "zero days keeps every backup",
+			days:    0,
 			backups: klioclient.BackupList{backup("b1", 30*day), backup("b2", day)},
 			want:    []string{"b1", "b2"},
 		},
 		{
 			name:    "no backups",
-			window:  7 * day,
+			days:    7,
 			backups: nil,
 			want:    nil,
 		},
@@ -89,7 +89,7 @@ func TestRecoveryWindowPolicyEvaluate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := &RecoveryWindowPolicy{Window: tt.window, Now: func() time.Time { return now }}
+			p := &RecoveryWindowPolicy{Days: tt.days}
 
 			var got []string
 			for _, b := range p.Evaluate(tt.backups) {
@@ -103,12 +103,8 @@ func TestRecoveryWindowPolicyEvaluate(t *testing.T) {
 	}
 }
 
-func TestPolicyString(t *testing.T) {
-	if got := (&LatestPolicy{Count: 3}).String(); got != "latest=3" {
-		t.Errorf("LatestPolicy.String() = %q", got)
-	}
-
-	if got := (&RecoveryWindowPolicy{Name: "7d"}).String(); got != "recoveryWindow=7d" {
+func TestRecoveryWindowPolicyString(t *testing.T) {
+	if got := (&RecoveryWindowPolicy{Days: 7}).String(); got != "recoveryWindowDays=7" {
 		t.Errorf("RecoveryWindowPolicy.String() = %q", got)
 	}
 }

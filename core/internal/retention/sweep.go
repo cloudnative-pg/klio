@@ -326,9 +326,7 @@ func deletionCandidates(
 	evaluator policy.Policy,
 	complete klioclient.BackupList,
 ) (klioclient.BackupList, error) {
-	// Evaluate sorts and slices in place; operate on a copy so the caller's
-	// slice (and its original order) is left untouched.
-	keep := evaluator.Evaluate(append(klioclient.BackupList{}, complete...))
+	keep := evaluator.Evaluate(complete)
 	toDelete := diffByName(complete, keep)
 
 	// Nothing to guard: skip the tier2 listings, which are expensive.
@@ -413,7 +411,7 @@ func backupNameSet(backups klioclient.BackupList) map[string]struct{} {
 // retentionDisabled reports whether p deletes nothing: latest: 0 and no
 // recovery window.
 func retentionDisabled(p *grpc.TierRetentionPolicy) bool {
-	return p.GetLatest() == 0 && p.GetRecoveryWindow() == ""
+	return p.GetLatest() == 0 && p.GetRecoveryWindowDays() == 0
 }
 
 // policyFromProto builds the policy.Policy that implements a cluster's
@@ -422,17 +420,16 @@ func retentionDisabled(p *grpc.TierRetentionPolicy) bool {
 //
 //nolint:ireturn // policy.Policy is the extension point for retention strategies.
 func policyFromProto(p *grpc.TierRetentionPolicy) (policy.Policy, error) {
-	if window := p.GetRecoveryWindow(); window != "" {
+	if days := p.GetRecoveryWindowDays(); days != 0 {
 		if p.GetLatest() != 0 {
 			return nil, config.ErrConflictingRetentionPolicy
 		}
 
-		duration, err := config.ParseRecoveryWindow(window)
-		if err != nil {
+		if err := config.ValidateRecoveryWindowDays(days); err != nil {
 			return nil, err
 		}
 
-		return &policy.RecoveryWindowPolicy{Window: duration, Name: window}, nil
+		return &policy.RecoveryWindowPolicy{Days: int(days)}, nil
 	}
 
 	latest := int(p.GetLatest())

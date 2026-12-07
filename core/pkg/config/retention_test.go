@@ -21,37 +21,9 @@ package config
 
 import (
 	"errors"
+	"math"
 	"testing"
-	"time"
 )
-
-func TestParseRecoveryWindow(t *testing.T) {
-	day := 24 * time.Hour
-
-	valid := map[string]time.Duration{
-		"1d":  day,
-		"7d":  7 * day,
-		"2w":  14 * day,
-		"1m":  31 * day,
-		"12m": 372 * day,
-	}
-	for window, want := range valid {
-		got, err := ParseRecoveryWindow(window)
-		if err != nil {
-			t.Errorf("ParseRecoveryWindow(%q) error = %v", window, err)
-		}
-		if got != want {
-			t.Errorf("ParseRecoveryWindow(%q) = %v, want %v", window, got, want)
-		}
-	}
-
-	invalid := []string{"", "0d", "07d", "7", "d", "7h", "7D", "1w2d", "-1d", " 7d", "99999999999d", "999999d"}
-	for _, window := range invalid {
-		if _, err := ParseRecoveryWindow(window); !errors.Is(err, ErrInvalidRecoveryWindow) {
-			t.Errorf("ParseRecoveryWindow(%q) error = %v, want %v", window, err, ErrInvalidRecoveryWindow)
-		}
-	}
-}
 
 func TestRetentionPolicyValidate(t *testing.T) {
 	latest := int32(3)
@@ -64,15 +36,21 @@ func TestRetentionPolicyValidate(t *testing.T) {
 		{name: "nil", policy: nil},
 		{name: "empty", policy: &RetentionPolicy{}},
 		{name: "latest", policy: &RetentionPolicy{Latest: &latest}},
-		{name: "recovery window", policy: &RetentionPolicy{RecoveryWindow: "30d"}},
+		{name: "one day", policy: &RetentionPolicy{RecoveryWindowDays: new(int32(1))}},
+		{name: "longest window", policy: &RetentionPolicy{RecoveryWindowDays: new(int32(math.MaxInt32))}},
 		{
-			name:   "malformed recovery window",
-			policy: &RetentionPolicy{RecoveryWindow: "30x"},
+			name:   "zero days",
+			policy: &RetentionPolicy{RecoveryWindowDays: new(int32(0))},
+			want:   ErrInvalidRecoveryWindow,
+		},
+		{
+			name:   "negative days",
+			policy: &RetentionPolicy{RecoveryWindowDays: new(int32(-1))},
 			want:   ErrInvalidRecoveryWindow,
 		},
 		{
 			name:   "latest and recovery window",
-			policy: &RetentionPolicy{Latest: &latest, RecoveryWindow: "30d"},
+			policy: &RetentionPolicy{Latest: &latest, RecoveryWindowDays: new(int32(30))},
 			want:   ErrConflictingRetentionPolicy,
 		},
 	}

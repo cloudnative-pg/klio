@@ -356,10 +356,10 @@ func (x *RetentionPolicy) GetTier2Policy() *TierRetentionPolicy {
 type TierRetentionPolicy struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Latest int32                  `protobuf:"varint,1,opt,name=latest,proto3" json:"latest,omitempty"`
-	// recovery_window is mutually exclusive with latest, e.g. "7d".
-	RecoveryWindow string `protobuf:"bytes,2,opt,name=recovery_window,json=recoveryWindow,proto3" json:"recovery_window,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// recovery_window_days is mutually exclusive with latest.
+	RecoveryWindowDays int32 `protobuf:"varint,2,opt,name=recovery_window_days,json=recoveryWindowDays,proto3" json:"recovery_window_days,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *TierRetentionPolicy) Reset() {
@@ -399,11 +399,11 @@ func (x *TierRetentionPolicy) GetLatest() int32 {
 	return 0
 }
 
-func (x *TierRetentionPolicy) GetRecoveryWindow() string {
+func (x *TierRetentionPolicy) GetRecoveryWindowDays() int32 {
 	if x != nil {
-		return x.RecoveryWindow
+		return x.RecoveryWindowDays
 	}
-	return ""
+	return 0
 }
 
 type PutResult struct {
@@ -1196,10 +1196,10 @@ const file_proto_klio_wal_proto_rawDesc = "" +
 	"\x10retention_policy\x18\x01 \x01(\v2\x1c.klio.wal.v1.RetentionPolicyR\x0fretentionPolicy\"\x9b\x01\n" +
 	"\x0fRetentionPolicy\x12C\n" +
 	"\ftier1_policy\x18\x01 \x01(\v2 .klio.wal.v1.TierRetentionPolicyR\vtier1Policy\x12C\n" +
-	"\ftier2_policy\x18\x02 \x01(\v2 .klio.wal.v1.TierRetentionPolicyR\vtier2Policy\"V\n" +
+	"\ftier2_policy\x18\x02 \x01(\v2 .klio.wal.v1.TierRetentionPolicyR\vtier2Policy\"_\n" +
 	"\x13TierRetentionPolicy\x12\x16\n" +
-	"\x06latest\x18\x01 \x01(\x05R\x06latest\x12'\n" +
-	"\x0frecovery_window\x18\x02 \x01(\tR\x0erecoveryWindow\"Y\n" +
+	"\x06latest\x18\x01 \x01(\x05R\x06latest\x120\n" +
+	"\x14recovery_window_days\x18\x02 \x01(\x05R\x12recoveryWindowDays\"Y\n" +
 	"\tPutResult\x12\x1b\n" +
 	"\twrite_lsn\x18\x03 \x01(\x04R\bwriteLsn\x12\x1b\n" +
 	"\tflush_lsn\x18\x02 \x01(\x04R\bflushLsnJ\x04\b\x01\x10\x02R\fwritten_size\"7\n" +

@@ -140,6 +140,9 @@ Klio-only assertions) must live outside `machinery` — e.g. under
   - `operator/pkg/config/server.go` ↔ `core/pkg/config/server.go`
   - `operator/pkg/config/client.go` ↔ `core/pkg/config/client.go`
   - `operator/pkg/config/compression.go` ↔ `core/pkg/config/compression.go`
+  - `RetentionPolicy` in `operator/pkg/config/retention.go` ↔
+    `core/pkg/config/retention.go` (fields and tags: the operator writes the
+    config that core reads)
   - `otelEnvPrefixes` and `isOtelConfigPresent` in
     `operator/internal/opentelemetry/opentelemetry.go` ↔
     `core/internal/opentelemetry/opentelemetry.go`

@@ -146,8 +146,8 @@ The E2E tests are located in `operator/test/e2e/` and include:
     removed, that it still completes a backup that tier2 holds only in
     part, and that tier1 retention still deletes the backups that tier2
     no longer holds
-   - `RecoveryWindowRetention`: with a `recoveryWindow` of 1 day on tier1
-    and 1 week on tier2, verifies that the windows reach the Klio server.
+   - `RecoveryWindowRetention`: with a `recoveryWindowDays` of 1 on tier1
+    and 7 on tier2, verifies that the windows reach the Klio server.
     It then plants backups completed 10 and 5 days ago on both tiers, and
     verifies that tier1 deletes only the 10-day-old one while tier2 keeps
     both

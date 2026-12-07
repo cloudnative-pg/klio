@@ -284,7 +284,7 @@ func TestBackupsToRelayRecoveryWindow(t *testing.T) {
 	day := 24 * time.Hour
 	tier1 := klioclient.BackupList{backup("b1", 10*day), backup("b2", 8*day), backup("b3", day)}
 
-	got, err := BackupsToRelay(&grpc.TierRetentionPolicy{RecoveryWindow: "7d"}, tier1, nil, nil)
+	got, err := BackupsToRelay(&grpc.TierRetentionPolicy{RecoveryWindowDays: 7}, tier1, nil, nil)
 	if err != nil {
 		t.Fatalf("BackupsToRelay() error = %v", err)
 	}

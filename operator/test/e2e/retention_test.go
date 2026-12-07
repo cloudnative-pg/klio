@@ -344,24 +344,24 @@ func RelayTighterTier2Retention(namespace string) *klioFeatures.RelayFeature {
 }
 
 // RecoveryWindowRetention returns a RecoveryWindowRetentionFeature verifying
-// a recoveryWindow retention policy on both tiers: the windows reach the
+// a recoveryWindowDays retention policy on both tiers: the windows reach the
 // Klio server. Two backups
-// are planted on both tiers, completed 10 and 5 days ago: tier1 (1d) keeps
+// are planted on both tiers, completed 10 and 5 days ago: tier1 (1 day) keeps
 // the 5-day-old one, the newest before its window, and deletes the other;
-// tier2 (1w) keeps both, since the 10-day-old one is the newest before its
+// tier2 (7 days) keeps both, since the 10-day-old one is the newest before its
 // window.
 func RecoveryWindowRetention(namespace string) *klioFeatures.RecoveryWindowRetentionFeature {
 	const (
-		name        = "RecoveryWindowRetention"
-		tier1Window = "1d"
-		tier2Window = "1w"
-		backupCount = 3
-		day         = 24 * time.Hour
+		name            = "RecoveryWindowRetention"
+		tier1WindowDays = 1
+		tier2WindowDays = 7
+		backupCount     = 3
+		day             = 24 * time.Hour
 	)
 
 	scenario := newRetentionScenario(name, namespace,
-		&kliov1alpha1.RetentionPolicy{RecoveryWindow: tier1Window},
-		&kliov1alpha1.RetentionPolicy{RecoveryWindow: tier2Window},
+		&kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(tier1WindowDays))},
+		&kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(tier2WindowDays))},
 		backupCount)
 
 	return klioFeatures.NewRecoveryWindowRetentionFeature(klioFeatures.RecoveryWindowRetentionFeatureConfig{
@@ -375,8 +375,8 @@ func RecoveryWindowRetention(namespace string) *klioFeatures.RecoveryWindowReten
 		PluginContainerName: cnpgi.KlioPluginContainerName,
 		ClientConfigPath:    "/var/lib/postgresql/klio/klio-archive",
 		ClusterName:         retentionClusterName,
-		Tier1Window:         tier1Window,
-		Tier2Window:         tier2Window,
+		Tier1WindowDays:     tier1WindowDays,
+		Tier2WindowDays:     tier2WindowDays,
 		OldBackups: []klioFeatures.OldBackup{
 			{Name: "old-backup-1", StoppedAgo: 10 * day},
 			{Name: "old-backup-2", StoppedAgo: 5 * day},

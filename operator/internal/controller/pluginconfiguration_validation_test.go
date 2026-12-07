@@ -21,6 +21,7 @@ package controller
 
 import (
 	"context"
+	"math"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -103,9 +104,9 @@ var _ = Describe("PluginConfiguration retention validation", func() {
 		Entry("an empty policy on tier1", tier1Retention, &kliov1alpha1.RetentionPolicy{}),
 		Entry("latest on tier1", tier1Retention, &kliov1alpha1.RetentionPolicy{Latest: new(int32(5))}),
 		Entry("latest: 0 on tier1", tier1Retention, &kliov1alpha1.RetentionPolicy{Latest: new(int32(0))}),
-		Entry("a window in days on tier1", tier1Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindow: "7d"}),
-		Entry("a window in weeks on tier2", tier2Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindow: "2w"}),
-		Entry("a window in months on tier2", tier2Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindow: "12m"}),
+		Entry("a one-day window on tier1", tier1Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(1))}),
+		Entry("the longest window on tier2", tier2Retention,
+			&kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(math.MaxInt32))}),
 	)
 
 	DescribeTable("rejects an invalid retention policy",
@@ -114,14 +115,10 @@ var _ = Describe("PluginConfiguration retention validation", func() {
 			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected an Invalid error, got %v", err)
 		},
 		Entry("latest and a window on tier1", tier1Retention,
-			&kliov1alpha1.RetentionPolicy{Latest: new(int32(1)), RecoveryWindow: "1d"}),
+			&kliov1alpha1.RetentionPolicy{Latest: new(int32(1)), RecoveryWindowDays: new(int32(1))}),
 		Entry("latest: 0 and a window on tier2", tier2Retention,
-			&kliov1alpha1.RetentionPolicy{Latest: new(int32(0)), RecoveryWindow: "1d"}),
-		Entry("a window in hours", tier1Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindow: "24h"}),
-		Entry("a zero window", tier1Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindow: "0d"}),
-		Entry("a leading zero", tier2Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindow: "07d"}),
-		Entry("a window without unit", tier1Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindow: "7"}),
-		Entry("a compound window", tier2Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindow: "1w2d"}),
-		Entry("an uppercase unit", tier1Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindow: "7D"}),
+			&kliov1alpha1.RetentionPolicy{Latest: new(int32(0)), RecoveryWindowDays: new(int32(1))}),
+		Entry("a zero window", tier1Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(0))}),
+		Entry("a negative window", tier2Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(-1))}),
 	)
 })

@@ -74,8 +74,8 @@ message RetentionPolicy {
 
 message TierRetentionPolicy {
   int32 latest = 1;
-  // recovery_window is mutually exclusive with latest, e.g. "7d".
-  string recovery_window = 2;
+  // recovery_window_days is mutually exclusive with latest.
+  int32 recovery_window_days = 2;
 }
 
 message PutResult {

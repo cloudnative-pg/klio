@@ -42,7 +42,7 @@ import (
 	machineryConditions "github.com/cloudnative-pg/klio/operator/test/machinery/pkg/conditions"
 )
 
-// RecoveryWindowRetentionFeature verifies a recoveryWindow retention policy:
+// RecoveryWindowRetentionFeature verifies a recoveryWindowDays retention policy:
 // the windows reach the Klio server. Backups older than the windows are
 // planted on both tiers, as Kopia snapshots carrying an old completion time,
 // and each tier keeps the backups inside its window plus the newest one
@@ -76,9 +76,10 @@ type RecoveryWindowRetentionFeatureConfig struct {
 	// ClusterName is the name of the CNPG cluster, the Kopia source host of
 	// its backups.
 	ClusterName string
-	// Tier1Window and Tier2Window are the configured recovery windows.
-	Tier1Window string
-	Tier2Window string
+	// Tier1WindowDays and Tier2WindowDays are the configured recovery
+	// windows, in days.
+	Tier1WindowDays int32
+	Tier2WindowDays int32
 	// OldBackups are planted on both tiers after the real backups.
 	OldBackups []OldBackup
 	// Tier1Kept and Tier2Kept are the backups, real and planted, that each
@@ -215,10 +216,10 @@ func (f *RecoveryWindowRetentionFeature) Run() types.StepFunc {
 type storedRetentionPolicy struct {
 	RetentionPolicy struct {
 		Tier1Policy struct {
-			RecoveryWindow string `json:"recovery_window"`
+			RecoveryWindowDays int32 `json:"recovery_window_days"`
 		} `json:"tier1_policy"`
 		Tier2Policy struct {
-			RecoveryWindow string `json:"recovery_window"`
+			RecoveryWindowDays int32 `json:"recovery_window_days"`
 		} `json:"tier2_policy"`
 	} `json:"retention_policy"`
 }
@@ -240,8 +241,8 @@ func (f *RecoveryWindowRetentionFeature) requireStoredWindows(
 
 	var stored storedRetentionPolicy
 	require.NoError(t, json.Unmarshal(stdout.Bytes(), &stored), "unexpected output: %s", stdout.String())
-	require.Equal(t, f.config.Tier1Window, stored.RetentionPolicy.Tier1Policy.RecoveryWindow)
-	require.Equal(t, f.config.Tier2Window, stored.RetentionPolicy.Tier2Policy.RecoveryWindow)
+	require.Equal(t, f.config.Tier1WindowDays, stored.RetentionPolicy.Tier1Policy.RecoveryWindowDays)
+	require.Equal(t, f.config.Tier2WindowDays, stored.RetentionPolicy.Tier2Policy.RecoveryWindowDays)
 }
 
 // plantOldBackup creates, with a direct Kopia connection from the Klio

@@ -1724,18 +1724,20 @@ spec:
                         format: int32
                         minimum: 0
                         type: integer
-                      recoveryWindow:
+                      recoveryWindowDays:
                         description: |-
-                          RecoveryWindow keeps the backups needed to recover to any point in
-                          time within this window: every backup completed within it, plus the
-                          newest one completed before it. It is a positive integer followed by
-                          `d` (days), `w` (weeks) or `m` (months of 31 days), e.g. `30d`.
-                        pattern: ^[1-9][0-9]*[dwm]$
-                        type: string
+                          RecoveryWindowDays keeps the backups needed to recover to any point in
+                          time within this many days: every backup completed within the window,
+                          plus the newest one completed before it.
+                        format: int32
+                        minimum: 1
+                        type: integer
                     type: object
                     x-kubernetes-validations:
-                    - message: latest and recoveryWindow are mutually exclusive
-                      rule: '!(has(self.latest) && has(self.recoveryWindow))'
+                    - message: at most one of the fields in [latest recoveryWindowDays]
+                        may be set
+                      rule: (has(self.latest)?1:0)+(has(self.recoveryWindowDays)?1:0)
+                        <= 1
                 type: object
               tier2:
                 description: Tier2 is the Tier 2 configuration
@@ -1808,18 +1810,20 @@ spec:
                         format: int32
                         minimum: 0
                         type: integer
-                      recoveryWindow:
+                      recoveryWindowDays:
                         description: |-
-                          RecoveryWindow keeps the backups needed to recover to any point in
-                          time within this window: every backup completed within it, plus the
-                          newest one completed before it. It is a positive integer followed by
-                          `d` (days), `w` (weeks) or `m` (months of 31 days), e.g. `30d`.
-                        pattern: ^[1-9][0-9]*[dwm]$
-                        type: string
+                          RecoveryWindowDays keeps the backups needed to recover to any point in
+                          time within this many days: every backup completed within the window,
+                          plus the newest one completed before it.
+                        format: int32
+                        minimum: 1
+                        type: integer
                     type: object
                     x-kubernetes-validations:
-                    - message: latest and recoveryWindow are mutually exclusive
-                      rule: '!(has(self.latest) && has(self.recoveryWindow))'
+                    - message: at most one of the fields in [latest recoveryWindowDays]
+                        may be set
+                      rule: (has(self.latest)?1:0)+(has(self.recoveryWindowDays)?1:0)
+                        <= 1
                 type: object
                 x-kubernetes-validations:
                 - message: at least one of enableBackup or enableRecovery must be

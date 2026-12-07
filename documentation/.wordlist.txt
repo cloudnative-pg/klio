@@ -1,6 +1,7 @@
 ACLs
 AES
 APIs
+AtMostOneOf
 BackupID
 BackupManifest
 Benchmarking
@@ -182,7 +183,7 @@ QueueStatusResponse
 RECOVERABLE
 RPO
 ReadOnly
-RecoveryWindow
+RecoveryWindowDays
 RefreshRequest
 RefreshResult
 RequestWALStart
@@ -378,6 +379,7 @@ pullSecrets
 quickstart
 readinessProbe
 recompressed
+recoveryWindowDays
 relayed
 renewBefore
 restorable

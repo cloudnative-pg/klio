@@ -22,76 +22,54 @@ package config
 import (
 	"errors"
 	"fmt"
-	"math"
-	"regexp"
-	"strconv"
-	"time"
 )
 
 var (
-	// ErrInvalidRecoveryWindow is returned for a recovery window that does
-	// not match the `<number><d|w|m>` format.
-	ErrInvalidRecoveryWindow = errors.New("invalid recovery window: must be a positive integer followed by d, w or m")
+	// ErrInvalidRecoveryWindow is returned for a recovery window shorter than
+	// one day.
+	ErrInvalidRecoveryWindow = errors.New("invalid recovery window: must be at least 1 day")
 
 	// ErrConflictingRetentionPolicy is returned when a retention policy sets
-	// both latest and recoveryWindow.
-	ErrConflictingRetentionPolicy = errors.New("latest and recoveryWindow are mutually exclusive")
+	// both latest and recoveryWindowDays.
+	ErrConflictingRetentionPolicy = errors.New("latest and recoveryWindowDays are mutually exclusive")
 )
 
-// recoveryWindowPattern is the recovery window format: a positive integer
-// followed by a unit.
-var recoveryWindowPattern = regexp.MustCompile(`^([1-9][0-9]*)([dwm])$`)
-
 // RetentionPolicy defines which backups we should keep. Latest and
-// RecoveryWindow are mutually exclusive.
+// RecoveryWindowDays are mutually exclusive.
 type RetentionPolicy struct {
 	// Latest is the number of latest backups to keep. Zero disables
 	// retention: every backup is kept, the same as leaving this policy unset.
 	Latest *int32 `json:"latest,omitempty" mapstructure:"latest"`
 
-	// RecoveryWindow keeps the backups needed to recover to any point in
-	// time within this window, e.g. "7d". The unit is d (days), w (weeks) or
-	// m (months of 31 days).
-	RecoveryWindow string `json:"recovery_window,omitempty" mapstructure:"recovery_window"`
+	// RecoveryWindowDays keeps the backups needed to recover to any point in
+	// time within this many days.
+	RecoveryWindowDays *int32 `json:"recovery_window_days,omitempty" mapstructure:"recovery_window_days"`
 }
 
 // Validate checks that the policy sets at most one strategy and that the
-// recovery window is well formed. A nil policy is valid.
+// recovery window is in range. A nil policy is valid.
 func (p *RetentionPolicy) Validate() error {
 	if p == nil {
 		return nil
 	}
 
-	if p.Latest != nil && p.RecoveryWindow != "" {
+	if p.Latest != nil && p.RecoveryWindowDays != nil {
 		return ErrConflictingRetentionPolicy
 	}
 
-	if p.RecoveryWindow != "" {
-		if _, err := ParseRecoveryWindow(p.RecoveryWindow); err != nil {
-			return err
-		}
+	if p.RecoveryWindowDays != nil {
+		return ValidateRecoveryWindowDays(*p.RecoveryWindowDays)
 	}
 
 	return nil
 }
 
-// ParseRecoveryWindow converts a recovery window such as "7d" into a
-// duration. A month is 31 days.
-func ParseRecoveryWindow(window string) (time.Duration, error) {
-	const day = 24 * time.Hour
-
-	matches := recoveryWindowPattern.FindStringSubmatch(window)
-	if matches == nil {
-		return 0, fmt.Errorf("%w: %q", ErrInvalidRecoveryWindow, window)
+// ValidateRecoveryWindowDays checks that a recovery window is at least one
+// day.
+func ValidateRecoveryWindowDays(days int32) error {
+	if days < 1 {
+		return fmt.Errorf("%w: got %d", ErrInvalidRecoveryWindow, days)
 	}
 
-	unit := map[string]time.Duration{"d": day, "w": 7 * day, "m": 31 * day}[matches[2]]
-
-	// Reject values that would overflow time.Duration (about 292 years).
-	value, err := strconv.ParseInt(matches[1], 10, 64)
-	if err != nil || value > int64(math.MaxInt64/unit) {
-		return 0, fmt.Errorf("%w: %q", ErrInvalidRecoveryWindow, window)
-	}
-
-	return time.Duration(value) * unit, nil
+	return nil
 }
