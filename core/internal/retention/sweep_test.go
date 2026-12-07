@@ -96,7 +96,7 @@ func (s *stubDeleter) DeleteBackup(_ context.Context, host string, name string) 
 
 func TestProtectUnsyncedToTier2(t *testing.T) {
 	backup := func(name string, startedAt int64) klioclient.BackupMetadata {
-		return klioclient.BackupMetadata{Name: name, StartedAt: startedAt}
+		return klioclient.BackupMetadata{Name: name, StartedAt: startedAt, StoppedAt: startedAt}
 	}
 
 	tests := []struct {
@@ -217,7 +217,7 @@ func TestProtectUnsyncedToTier2(t *testing.T) {
 
 func TestDeletionCandidates(t *testing.T) {
 	backup := func(name string, startedAt int64) klioclient.BackupMetadata {
-		return klioclient.BackupMetadata{Name: name, StartedAt: startedAt}
+		return klioclient.BackupMetadata{Name: name, StartedAt: startedAt, StoppedAt: startedAt}
 	}
 
 	tests := []struct {

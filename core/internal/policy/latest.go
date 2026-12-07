@@ -26,8 +26,9 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
 )
 
-// LatestPolicy keeps the Count most recent backups. Count == 0 disables
-// retention: every backup is kept, the same as having no policy at all.
+// LatestPolicy keeps the Count most recently completed backups. Count == 0
+// disables retention: every backup is kept, the same as having no policy at
+// all.
 type LatestPolicy struct {
 	Count int
 }
@@ -40,7 +41,7 @@ func (p *LatestPolicy) Evaluate(backupList klioclient.BackupList) klioclient.Bac
 
 	backupList = slices.Clone(backupList)
 
-	backupList.SortByAscendingTime()
+	backupList.SortByCompletionTime()
 	// Keep only the latest 'Count' backups
 	if len(backupList) > p.Count {
 		backupList = backupList[len(backupList)-p.Count:]

@@ -101,6 +101,17 @@ func TestSortByAscendingTime(t *testing.T) {
 	})
 }
 
+func TestSortByCompletionTime(t *testing.T) {
+	t.Run("orders by completion time, not start time", func(t *testing.T) {
+		// a started first but completed last.
+		a := BackupMetadata{Name: "a", StartedAt: 100, StoppedAt: 400}
+		b := BackupMetadata{Name: "b", StartedAt: 200, StoppedAt: 300}
+		list := BackupList{a, b}
+		list.SortByCompletionTime()
+		assert.Equal(t, BackupList{b, a}, list)
+	})
+}
+
 func TestGetLatestBackup(t *testing.T) {
 	firstBackup, secondBackup, thirdBackup := getTestBackups()
 

@@ -21,7 +21,25 @@ package policy
 
 import (
 	"testing"
+	"time"
+
+	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
 )
+
+func TestLatestPolicyKeepsTheMostRecentlyCompleted(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+
+	// a started first but completed last: it is the latest backup.
+	backups := klioclient.BackupList{
+		{Name: "a", StartedAt: now.Add(-30 * time.Hour).Unix(), StoppedAt: now.Add(-2 * time.Hour).Unix()},
+		{Name: "b", StartedAt: now.Add(-29 * time.Hour).Unix(), StoppedAt: now.Add(-28 * time.Hour).Unix()},
+	}
+
+	got := (&LatestPolicy{Count: 1}).Evaluate(backups)
+	if len(got) != 1 || got[0].Name != "a" {
+		t.Fatalf("Evaluate() = %v, want [a]", got)
+	}
+}
 
 func TestLatestPolicyString(t *testing.T) {
 	if got := (&LatestPolicy{Count: 3}).String(); got != "latest=3" {

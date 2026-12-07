@@ -20,6 +20,7 @@ SPDX-License-Identifier: Apache-2.0
 package klioclient
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -125,6 +126,15 @@ func (l BackupList) SortByAscendingTime() {
 
 	sort.Slice(l, func(i, j int) bool {
 		return l[i].StartedAt < l[j].StartedAt
+	})
+}
+
+// SortByCompletionTime sorts the backup list by completion time (StoppedAt),
+// oldest first. Overlapping backups can complete in a different order than
+// they started.
+func (l BackupList) SortByCompletionTime() {
+	slices.SortFunc(l, func(a, b BackupMetadata) int {
+		return cmp.Compare(a.StoppedAt, b.StoppedAt)
 	})
 }
 

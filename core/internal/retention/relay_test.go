@@ -50,7 +50,7 @@ func relayCases() []relayCase {
 	backups := func(startedAt ...int64) klioclient.BackupList {
 		list := make(klioclient.BackupList, 0, len(startedAt))
 		for _, at := range startedAt {
-			list = append(list, klioclient.BackupMetadata{Name: fmt.Sprintf("b%d", at), StartedAt: at})
+			list = append(list, klioclient.BackupMetadata{Name: fmt.Sprintf("b%d", at), StartedAt: at, StoppedAt: at})
 		}
 
 		return list
