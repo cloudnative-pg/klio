@@ -2,7 +2,7 @@ version: 2.1
 
 references:
   images:
-    go: &GOLANG_IMAGE docker.mirror.hashicorp.services/circleci/golang:1.15.3
+    go: &GOLANG_IMAGE docker.mirror.hashicorp.services/circleci/golang:1.15.3@sha256:0140b37425e11ef11daa55b2ae2fd47f0f835bbf3e51243e4e5bc018f7670bd6
 
 # reusable 'executor' object for jobs
 executors:

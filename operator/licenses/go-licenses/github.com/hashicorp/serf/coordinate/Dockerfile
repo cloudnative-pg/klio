@@ -1,7 +1,7 @@
 # Copyright IBM Corp. 2013, 2026
 # SPDX-License-Identifier: MPL-2.0
 
-FROM golang:1.26 AS devbuild
+FROM golang:1.26@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62 AS devbuild
 
 # Disable CGO to make sure we build static binaries
 ENV CGO_ENABLED=0
@@ -11,7 +11,7 @@ WORKDIR /build
 COPY . ./
 RUN make pkg/linux_amd64/serf
 
-FROM alpine:3.24 AS dev
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS dev
 ARG PRODUCT_VERSION
 ARG PRODUCT_REVISION
 
