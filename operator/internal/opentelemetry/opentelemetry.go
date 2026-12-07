@@ -59,7 +59,7 @@ func Init(ctx context.Context) func(context.Context) error {
 
 	if err := runtime.Start(
 		runtime.WithMeterProvider(provider),
-		runtime.WithMinimumReadMemStatsInterval(30*time.Second),
+		runtime.WithMinimumRefreshInterval(30*time.Second),
 	); err != nil {
 		logger.Error(err, "failed to start runtime instrumentation")
 	}
