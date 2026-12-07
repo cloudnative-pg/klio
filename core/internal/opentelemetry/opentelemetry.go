@@ -86,7 +86,7 @@ func Init(ctx context.Context) func() {
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 
 	if err := runtime.Start(runtime.WithMeterProvider(otelMeterProvider),
-		runtime.WithMinimumReadMemStatsInterval(30*time.Second)); err != nil {
+		runtime.WithMinimumRefreshInterval(30*time.Second)); err != nil {
 		contextLogger.Error(err, "failed to start runtime instrumentation")
 	}
 	if err := host.Start(host.WithMeterProvider(otelMeterProvider)); err != nil {
