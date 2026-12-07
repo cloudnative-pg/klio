@@ -29,6 +29,7 @@ import (
 
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
 	"github.com/cloudnative-pg/klio/core/internal/grpc"
+	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
 // relayCase is a cluster about to be relayed to tier2.
@@ -173,8 +174,8 @@ func TestBackupsToRelay(t *testing.T) {
 
 	t.Run("a negative latest is rejected", func(t *testing.T) {
 		_, err := BackupsToRelay(&grpc.TierRetentionPolicy{Latest: -1}, nil, nil, nil)
-		if !errors.Is(err, ErrInvalidRetentionLatest) {
-			t.Fatalf("BackupsToRelay() error = %v, want %v", err, ErrInvalidRetentionLatest)
+		if !errors.Is(err, config.ErrInvalidRetentionLatest) {
+			t.Fatalf("BackupsToRelay() error = %v, want %v", err, config.ErrInvalidRetentionLatest)
 		}
 	})
 }

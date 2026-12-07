@@ -35,7 +35,13 @@ func TestRetentionPolicyValidate(t *testing.T) {
 	}{
 		{name: "nil", policy: nil},
 		{name: "empty", policy: &RetentionPolicy{}},
+		{name: "latest zero", policy: &RetentionPolicy{Latest: new(int32(0))}},
 		{name: "latest", policy: &RetentionPolicy{Latest: &latest}},
+		{
+			name:   "negative latest",
+			policy: &RetentionPolicy{Latest: new(int32(-1))},
+			want:   ErrInvalidRetentionLatest,
+		},
 		{name: "one day", policy: &RetentionPolicy{RecoveryWindowDays: new(int32(1))}},
 		{name: "longest window", policy: &RetentionPolicy{RecoveryWindowDays: new(int32(math.MaxInt32))}},
 		{

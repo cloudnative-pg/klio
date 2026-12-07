@@ -353,10 +353,19 @@ func (x *RetentionPolicy) GetTier2Policy() *TierRetentionPolicy {
 	return nil
 }
 
+// TierRetentionPolicy decides which of a cluster's complete backups one tier
+// keeps. At most one of latest and recovery_window_days may be non-zero; when
+// both are zero, retention is disabled and every backup is kept. The server
+// rejects any other combination with InvalidArgument.
 type TierRetentionPolicy struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Latest int32                  `protobuf:"varint,1,opt,name=latest,proto3" json:"latest,omitempty"`
-	// recovery_window_days is mutually exclusive with latest.
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// latest keeps the N most recently completed backups and deletes the rest.
+	// Negative values are rejected.
+	Latest int32 `protobuf:"varint,1,opt,name=latest,proto3" json:"latest,omitempty"`
+	// recovery_window_days keeps the backups needed to recover to any point in
+	// time within the last N days: every backup completed within the window,
+	// plus the newest one completed before it. Zero means unset; negative values
+	// are rejected.
 	RecoveryWindowDays int32 `protobuf:"varint,2,opt,name=recovery_window_days,json=recoveryWindowDays,proto3" json:"recovery_window_days,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache

@@ -33,9 +33,46 @@ import (
 
 	"github.com/cloudnative-pg/klio/core/internal/grpc"
 	"github.com/cloudnative-pg/klio/core/internal/repository"
+	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
 const retentionPolicyFileName = "retention_policy"
+
+// validateRetentionPolicy validates both tiers of a protobuf RetentionPolicy.
+// A nil policy is valid.
+func validateRetentionPolicy(p *grpc.RetentionPolicy) error {
+	if p == nil {
+		return nil
+	}
+
+	var errs error
+	if err := ValidateTierRetentionPolicy(p.GetTier1Policy()); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("tier1 retention: %w", err))
+	}
+	if err := ValidateTierRetentionPolicy(p.GetTier2Policy()); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("tier2 retention: %w", err))
+	}
+
+	return errs
+}
+
+// ValidateTierRetentionPolicy validates one tier's protobuf retention policy.
+// A nil or all-zero policy is valid (retention disabled).
+func ValidateTierRetentionPolicy(p *grpc.TierRetentionPolicy) error {
+	if p == nil {
+		return nil
+	}
+
+	if days := p.GetRecoveryWindowDays(); days != 0 {
+		if p.GetLatest() != 0 {
+			return config.ErrConflictingRetentionPolicy
+		}
+
+		return config.ValidateRecoveryWindowDays(days)
+	}
+
+	return config.ValidateLatest(p.GetLatest())
+}
 
 // SetRetentionPolicy implements the SetRetentionPolicy GRPC call.
 func (w *Implementation) SetRetentionPolicy(
@@ -47,6 +84,10 @@ func (w *Implementation) SetRetentionPolicy(
 
 	if err := authorizeClusterName(ctx, request.GetClusterName()); err != nil {
 		return nil, err
+	}
+
+	if err := validateRetentionPolicy(request.GetRetentionPolicy()); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "invalid retention policy: %v", err)
 	}
 
 	logger := log.FromContext(ctx)

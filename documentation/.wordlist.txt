@@ -83,6 +83,7 @@ ImageConfiguration
 ImagePullPolicy
 ImagePullSecrets
 IncompleteBackup
+InvalidArgument
 JSON
 Jaeger
 JetStream

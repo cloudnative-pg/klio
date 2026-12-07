@@ -25,6 +25,10 @@ import (
 )
 
 var (
+	// ErrInvalidRetentionLatest is returned when a retention policy asks to
+	// keep a negative number of backups.
+	ErrInvalidRetentionLatest = errors.New("invalid latest: must be greater than or equal to 0")
+
 	// ErrInvalidRecoveryWindow is returned for a recovery window shorter than
 	// one day.
 	ErrInvalidRecoveryWindow = errors.New("invalid recovery window: must be at least 1 day")
@@ -46,8 +50,8 @@ type RetentionPolicy struct {
 	RecoveryWindowDays *int32 `json:"recovery_window_days,omitempty" mapstructure:"recovery_window_days"`
 }
 
-// Validate checks that the policy sets at most one strategy and that the
-// recovery window is in range. A nil policy is valid.
+// Validate checks that the policy sets at most one strategy and that its
+// value is in range. A nil policy is valid.
 func (p *RetentionPolicy) Validate() error {
 	if p == nil {
 		return nil
@@ -57,8 +61,21 @@ func (p *RetentionPolicy) Validate() error {
 		return ErrConflictingRetentionPolicy
 	}
 
+	if p.Latest != nil {
+		return ValidateLatest(*p.Latest)
+	}
+
 	if p.RecoveryWindowDays != nil {
 		return ValidateRecoveryWindowDays(*p.RecoveryWindowDays)
+	}
+
+	return nil
+}
+
+// ValidateLatest checks that a latest backup count is non-negative.
+func ValidateLatest(latest int32) error {
+	if latest < 0 {
+		return fmt.Errorf("%w: got %d", ErrInvalidRetentionLatest, latest)
 	}
 
 	return nil

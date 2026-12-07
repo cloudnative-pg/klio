@@ -34,12 +34,7 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/policy"
 	"github.com/cloudnative-pg/klio/core/internal/repository"
 	"github.com/cloudnative-pg/klio/core/internal/server/walserver"
-	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
-
-// ErrInvalidRetentionLatest is returned when a stored retention policy asks to
-// keep a negative number of backups.
-var ErrInvalidRetentionLatest = errors.New("invalid retention policy: latest must be greater than or equal to 0")
 
 // backupDeleter is the subset of klioclient.Client that sweepCluster needs.
 type backupDeleter interface {
@@ -420,24 +415,15 @@ func retentionDisabled(p *grpc.TierRetentionPolicy) bool {
 //
 //nolint:ireturn // policy.Policy is the extension point for retention strategies.
 func policyFromProto(p *grpc.TierRetentionPolicy) (policy.Policy, error) {
+	if err := walserver.ValidateTierRetentionPolicy(p); err != nil {
+		return nil, err
+	}
+
 	if days := p.GetRecoveryWindowDays(); days != 0 {
-		if p.GetLatest() != 0 {
-			return nil, config.ErrConflictingRetentionPolicy
-		}
-
-		if err := config.ValidateRecoveryWindowDays(days); err != nil {
-			return nil, err
-		}
-
 		return &policy.RecoveryWindowPolicy{Days: int(days)}, nil
 	}
 
-	latest := int(p.GetLatest())
-	if latest < 0 {
-		return nil, fmt.Errorf("%w: got %d", ErrInvalidRetentionLatest, latest)
-	}
-
-	return &policy.LatestPolicy{Count: latest}, nil
+	return &policy.LatestPolicy{Count: int(p.GetLatest())}, nil
 }
 
 // diffByName returns the entries of all that are not present (by Name) in

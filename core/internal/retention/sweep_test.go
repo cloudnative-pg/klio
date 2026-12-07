@@ -285,8 +285,8 @@ func TestDeletionCandidates(t *testing.T) {
 func TestPolicyFromProto(t *testing.T) {
 	t.Run("a negative latest is rejected", func(t *testing.T) {
 		_, err := policyFromProto(&grpc.TierRetentionPolicy{Latest: -1})
-		if !errors.Is(err, ErrInvalidRetentionLatest) {
-			t.Fatalf("policyFromProto() error = %v, want %v", err, ErrInvalidRetentionLatest)
+		if !errors.Is(err, config.ErrInvalidRetentionLatest) {
+			t.Fatalf("policyFromProto() error = %v, want %v", err, config.ErrInvalidRetentionLatest)
 		}
 	})
 
