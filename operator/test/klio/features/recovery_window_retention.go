@@ -186,22 +186,37 @@ func (f *RecoveryWindowRetentionFeature) Run() types.StepFunc {
 		}
 		t.Logf("Planted %d old backup(s) on both tiers", len(f.config.OldBackups))
 
-		converged := f.retentionApplied(r, podName)
 		t.Logf("Waiting for tier1 to keep %d backup(s) and tier2 %d", f.config.Tier1Kept, f.config.Tier2Kept)
-		err = wait.For(converged,
+		err = wait.For(func(ctx context.Context) (bool, error) {
+			ok, err := f.checkRetentionApplied(ctx, r, podName)
+
+			return err == nil && ok, nil
+		},
 			wait.WithTimeout(f.config.ConvergeTimeout),
 			wait.WithInterval(f.config.CheckInterval),
 		)
 		require.NoError(t, err, "recovery window retention did not converge")
 
 		t.Logf("Checking that retention deletes nothing else for %s", f.config.StableFor)
+		var lastErr error
 		deadline := time.Now().Add(f.config.StableFor)
 		for time.Now().Before(deadline) {
-			ok, err := converged(ctx)
-			require.NoError(t, err)
-			require.True(t, ok, "retention deleted a backup it should keep")
-			time.Sleep(f.config.CheckInterval)
+			ok, err := f.checkRetentionApplied(ctx, r, podName)
+			if err != nil {
+				lastErr = err
+				t.Logf("Transient error checking backups during stability window: %v", err)
+			} else {
+				lastErr = nil
+				require.True(t, ok, "backup set changed during stability window")
+			}
+
+			select {
+			case <-ctx.Done():
+				require.NoError(t, ctx.Err())
+			case <-time.After(f.config.CheckInterval):
+			}
 		}
+		require.NoError(t, lastErr, "backup-list check did not recover before end of stability window")
 
 		t.Log("Recovery window retention test completed")
 
@@ -303,44 +318,44 @@ func (f *RecoveryWindowRetentionFeature) plantOldBackup(
 }
 
 // namedBackup is the subset of `klio admin list-backups` JSON output that
-// retentionApplied needs.
+// checkRetentionApplied needs.
 type namedBackup struct {
 	Name        string            `json:"name"`
 	Annotations map[string]string `json:"annotations,omitempty"`
 }
 
-// retentionApplied checks that each tier holds the expected number of
-// backups, and that tier1 no longer holds the planted backups its window
-// deletes. Transient errors return (false, nil) so the wait keeps retrying.
-func (f *RecoveryWindowRetentionFeature) retentionApplied(
+// checkRetentionApplied checks that each tier holds the expected number of
+// backups and tier1 no longer holds any backup in Tier1Deleted. ExecInPod and
+// JSON decode failures are returned as errors so callers can distinguish
+// transient probe failures from backup set changes.
+func (f *RecoveryWindowRetentionFeature) checkRetentionApplied(
+	ctx context.Context,
 	r *resources.Resources,
 	podName string,
-) func(context.Context) (bool, error) {
-	return func(ctx context.Context) (bool, error) {
-		var stdout, stderr bytes.Buffer
-		cmd := []string{"klio", "admin", "list-backups"}
-		if err := r.ExecInPod(ctx, f.config.Namespace, podName, serverContainerName, cmd, &stdout, &stderr); err != nil {
-			return false, nil //nolint:nilerr
-		}
-
-		var backups []namedBackup
-		if err := json.Unmarshal(stdout.Bytes(), &backups); err != nil {
-			return false, nil //nolint:nilerr
-		}
-
-		var tier1, tier2 int32
-		for _, b := range backups {
-			if b.Annotations[tier1AnnotationName] == presentAnnotationValue {
-				if slices.Contains(f.config.Tier1Deleted, b.Name) {
-					return false, nil
-				}
-				tier1++
-			}
-			if b.Annotations[tier2AnnotationName] == presentAnnotationValue {
-				tier2++
-			}
-		}
-
-		return tier1 == f.config.Tier1Kept && tier2 == f.config.Tier2Kept, nil
+) (bool, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := []string{"klio", "admin", "list-backups"}
+	if err := r.ExecInPod(ctx, f.config.Namespace, podName, serverContainerName, cmd, &stdout, &stderr); err != nil {
+		return false, fmt.Errorf("klio admin list-backups failed (%s): %w", strings.TrimSpace(stderr.String()), err)
 	}
+
+	var backups []namedBackup
+	if err := json.Unmarshal(stdout.Bytes(), &backups); err != nil {
+		return false, fmt.Errorf("unmarshal list-backups output %q: %w", stdout.String(), err)
+	}
+
+	var tier1, tier2 int32
+	for _, b := range backups {
+		if b.Annotations[tier1AnnotationName] == presentAnnotationValue {
+			if slices.Contains(f.config.Tier1Deleted, b.Name) {
+				return false, nil
+			}
+			tier1++
+		}
+		if b.Annotations[tier2AnnotationName] == presentAnnotationValue {
+			tier2++
+		}
+	}
+
+	return tier1 == f.config.Tier1Kept && tier2 == f.config.Tier2Kept, nil
 }
