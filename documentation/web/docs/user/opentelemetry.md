@@ -716,9 +716,15 @@ The following environment variables are used to configure OpenTelemetry:
   Recommended: without it the SDK reports `unknown_service:<executable>`
 - `OTEL_RESOURCE_ATTRIBUTES`: Comma-separated list of resource attributes
   (e.g., `deployment.environment=production,service.namespace=klio-system`)
-- `OTEL_RESOURCE_DETECTORS`: Comma-separated list of resource detectors
-  from the [`autodetect`](https://pkg.go.dev/go.opentelemetry.io/contrib/detectors/autodetect)
-  package, used to automatically populate resource attributes
+- `OTEL_RESOURCE_DETECTORS`: Comma-separated list of resource detectors,
+  used to automatically populate resource attributes. The supported detectors
+  are `telemetry.sdk`, `host`, `host.id`, `os.type`, `os.description`,
+  `container`, `docker`, `process.pid`, `process.executable.name`,
+  `process.executable.path`, `process.command.args`, `process.owner`,
+  `process.runtime.name`, `process.runtime.version`,
+  `process.runtime.description`, `k8sapi`, `kubeadm`, `openshift`, `aws.ec2`,
+  `aws.ecs`, `aws.eks`, `aws.lambda`, `aws.elasticbeanstalk`, `azure.vm`,
+  `azure.container_apps`, `gcp`, `hetzner`, `ibmcloud.vpc` and `vultr`
 - `OTEL_SDK_DISABLED`: set to `true` to disable every signal, whatever the
   other variables say
 

@@ -325,8 +325,6 @@ go.opentelemetry.io/contrib/bridges/otelzap v0.21.0 h1:p23nklcy3VVRcfZ2ce5AXQa6R
 go.opentelemetry.io/contrib/bridges/otelzap v0.21.0/go.mod h1:7NPD4VToURMipQu1xgz6seTz8aXmbCqQNZs7bQADEjU=
 go.opentelemetry.io/contrib/bridges/prometheus v0.72.0 h1:OUIUu7ovHCEvG4IE5LQd2PNBH2eVYh50w/1ROwHEM7M=
 go.opentelemetry.io/contrib/bridges/prometheus v0.72.0/go.mod h1:pCrnkC07AZ5+h+0A0Z/1GYyqB+xu3A8LaEEhxvv9s6o=
-go.opentelemetry.io/contrib/detectors/autodetect v0.19.0 h1:EqEFSUPTVuB3YSgv/V8eWLj9kq2qcfH81gRWy9Lfx9c=
-go.opentelemetry.io/contrib/detectors/autodetect v0.19.0/go.mod h1:os1IybvB0FSmKQhMgHybjY5zLS8cSp23KjXXW1oDS9I=
 go.opentelemetry.io/contrib/detectors/aws/ec2/v2 v2.6.0 h1:DercSDxi3/a76k9pY+RM2xK2c0fpRHNoXnoFrgcJbOA=
 go.opentelemetry.io/contrib/detectors/aws/ec2/v2 v2.6.0/go.mod h1:TgoOI5Pe7ZbxQtotuhj3czM7Ma87d0DaAlVZkbptToc=
 go.opentelemetry.io/contrib/detectors/aws/ecs v1.47.0 h1:oNVuvzYQVO0K/ewiWQ0QvJHZmBsI+INJP9Jjf5IR3Ek=

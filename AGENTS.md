@@ -142,6 +142,8 @@ Klio-only assertions) must live outside `machinery` — e.g. under
   - `otelEnvPrefixes` and `isOtelConfigPresent` in
     `operator/internal/opentelemetry/opentelemetry.go` ↔
     `core/internal/opentelemetry/opentelemetry.go`
+  - `operator/internal/opentelemetry/detectors.go` ↔
+    `core/internal/opentelemetry/detectors.go`
   - `KOPIA_SHA` in `core/Dockerfile` ↔ `KOPIA_SHA` in the `core:licenses`
     task of `Taskfile.yml` (the licenses must match the shipped binary)
 
