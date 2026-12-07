@@ -8,11 +8,13 @@ import versions from './versions.json';
 // Each docs version has its own llms.txt: the latest release at the root, Dev
 // under `next/`, older releases under `<version>/`. Every index lists them
 // all, so an agent can reach any version from any of them.
-const llmsTxtUrl = 'https://cloudnative-pg.github.io/klio';
+const url = 'https://cloudnative-pg.io';
+const baseUrl = '/klio/';
+const llmsTxtUrl = `${url}${baseUrl}`;
 const llmsTxtVersions = [
-  `- [${versions[0]} (latest release)](${llmsTxtUrl}/llms.txt)`,
-  `- [Dev (unreleased)](${llmsTxtUrl}/next/llms.txt)`,
-  ...versions.slice(1).map((v) => `- [${v}](${llmsTxtUrl}/${v}/llms.txt)`),
+  `- [${versions[0]} (latest release)](${llmsTxtUrl}llms.txt)`,
+  `- [Dev (unreleased)](${llmsTxtUrl}next/llms.txt)`,
+  ...versions.slice(1).map((v) => `- [${v}](${llmsTxtUrl}${v}/llms.txt)`),
 ].join('\n');
 
 const config: Config = {
@@ -21,10 +23,10 @@ const config: Config = {
   tagline: 'Multi-tiered backup and recovery CNPG-I plugin for CloudNativePG',
 
   // Set the production url of your site here
-  url: 'https://cloudnative-pg.github.io',
+  url,
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
-  baseUrl: '/klio/',
+  baseUrl,
   trailingSlash: true,
 
   // GitHub pages deployment config.
@@ -56,8 +58,11 @@ const config: Config = {
       {
         // Emit a .md copy of every page and link to it from llms.txt.
         generateMarkdownFiles: true,
-        // Latest release at the root, `next/` for Dev, `<version>/` for the
-        // older releases, mirroring the docs routes.
+        // One llms.txt per version: the latest release at the root, Dev in
+        // `next/`, older releases in `<version>/`. The plugin writes each
+        // version's markdown pages under that folder too, such as
+        // `next/docs/next/user.md`, so only latest-release pages are at their
+        // page URL plus `.md`.
         versions: 'auto',
         excludeImports: true,
         // Point image links at the hashed files under assets/images/.

@@ -7,18 +7,35 @@ import {readdir, readFile, writeFile} from 'node:fs/promises';
 import {join, sep} from 'node:path';
 
 const buildDir = process.argv[2] ?? 'build';
-const siteUrl = 'https://cloudnative-pg.github.io/klio';
+// The site config as resolved by the build that just ran.
+const {default: config} = await import(
+  new URL('../.docusaurus/docusaurus.config.mjs', import.meta.url)
+);
+const siteUrl = `${config.url}${config.baseUrl}`;
+
+// The plugin logs generation errors without failing the build, so a missing
+// index would leave every page pointing at a 404.
+const versions = JSON.parse(
+  await readFile(new URL('../versions.json', import.meta.url), 'utf8'),
+);
+const missing = ['', 'next', ...versions.slice(1)]
+  .map((dir) => join(buildDir, dir, 'llms.txt'))
+  .filter((file) => !existsSync(file));
+if (missing.length > 0) {
+  console.error(`llms-directive: missing ${missing.join(', ')}`);
+  process.exit(1);
+}
 
 // Each docs version has its own index: the latest release at the root, the
 // others under their first path segment (`next/`, `<version>/`).
 function directiveFor(entry) {
   const version = entry.split(sep)[0];
   const prefix = existsSync(join(buildDir, version, 'llms.txt'))
-    ? `/${version}`
+    ? `${version}/`
     : '';
   return (
     '> For the complete documentation index, see ' +
-    `[llms.txt](${siteUrl}${prefix}/llms.txt).`
+    `[llms.txt](${siteUrl}${prefix}llms.txt).`
   );
 }
 

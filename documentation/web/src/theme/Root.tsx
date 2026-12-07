@@ -16,7 +16,7 @@ const hidden: React.CSSProperties = {
 export default function Root({children}: {children: ReactNode}): ReactNode {
   // Each docs version has its own llms.txt: the latest release at the root,
   // Dev under `next/`, older releases under `<version>/`.
-  const version = useActiveVersion();
+  const version = useActiveVersion(undefined);
   const prefix =
     !version || version.isLast
       ? ''
