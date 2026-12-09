@@ -82,7 +82,7 @@ tasks:
     desc: Check for conventional commits
     env:
       # renovate: datasource=git-refs depName=commitlint lookupName=https://github.com/cloudnative-pg/daggerverse currentValue=main
-      DAGGER_COMMITLINT_SHA: ff177fa24f54d1a42db569d4f993de81a9b2ff32
+      DAGGER_COMMITLINT_SHA: 549d913699b0e7bdf50261f1d368037cca72127d
     cmds:
       - >
         GITHUB_REF= dagger -s call -m github.com/cloudnative-pg/daggerverse/commitlint@${DAGGER_COMMITLINT_SHA}
@@ -127,7 +127,7 @@ tasks:
     run: once
     env:
       # renovate: datasource=git-refs depName=protolint lookupName=https://github.com/cloudnative-pg/daggerverse currentValue=main
-      DAGGER_PROTOLINT_SHA: ff177fa24f54d1a42db569d4f993de81a9b2ff32
+      DAGGER_PROTOLINT_SHA: 549d913699b0e7bdf50261f1d368037cca72127d
     cmds:
       - >
         GITHUB_REF= dagger -s call -m github.com/cloudnative-pg/daggerverse/protolint@${DAGGER_PROTOLINT_SHA}
@@ -143,7 +143,7 @@ tasks:
     run: once
     env:
       # renovate: datasource=git-refs depName=protoc-gen-go-grpc lookupName=https://github.com/cloudnative-pg/daggerverse currentValue=main
-      DAGGER_PROTOC_GEN_GO_GRPC_SHA: ff177fa24f54d1a42db569d4f993de81a9b2ff32
+      DAGGER_PROTOC_GEN_GO_GRPC_SHA: 549d913699b0e7bdf50261f1d368037cca72127d
     cmds:
       - >
         GITHUB_REF= dagger -s call
@@ -511,7 +511,7 @@ tasks:
     internal: true
     env:
       # renovate: datasource=git-refs depName=uncommitted lookupName=https://github.com/cloudnative-pg/daggerverse currentValue=main
-      DAGGER_UNCOMMITTED_SHA: ff177fa24f54d1a42db569d4f993de81a9b2ff32
+      DAGGER_UNCOMMITTED_SHA: 549d913699b0e7bdf50261f1d368037cca72127d
     cmds:
       - >
         GITHUB_REF= dagger -s call -m github.com/cloudnative-pg/daggerverse/uncommitted@${DAGGER_UNCOMMITTED_SHA}
@@ -527,7 +527,7 @@ tasks:
       DEST: '{{ .DEST | default "go-licenses" }}'
     env:
       # renovate: datasource=git-refs depName=go-licenses lookupName=https://github.com/cloudnative-pg/daggerverse currentValue=main
-      DAGGER_GO_LICENSES_SHA: ff177fa24f54d1a42db569d4f993de81a9b2ff32
+      DAGGER_GO_LICENSES_SHA: 549d913699b0e7bdf50261f1d368037cca72127d
     # go-licenses only sees the packages built for GOOS/GOARCH, so it runs once
     # for each architecture in .goreleaser.yml, with the same CGO_ENABLED, and
     # the exports are merged in licenses/DEST. The directory is removed first,
@@ -654,7 +654,7 @@ tasks:
     run: once
     env:
       # renovate: datasource=git-refs depName=controller-gen lookupName=https://github.com/cloudnative-pg/daggerverse currentValue=main
-      DAGGER_CONTROLLER_GEN_SHA: ff177fa24f54d1a42db569d4f993de81a9b2ff32
+      DAGGER_CONTROLLER_GEN_SHA: 549d913699b0e7bdf50261f1d368037cca72127d
       # renovate: datasource=docker depName=golang versioning=docker
       GOLANG_IMAGE_VERSION: 1.27.5@sha256:6db9523eb7ed8157357b9730693b4f860d7b087b22b3beda68c31f222a90f3c4
     cmds:
@@ -1350,7 +1350,7 @@ tasks:
       - documentation:protoc-gen-doc
     env:
       # renovate: datasource=git-refs depName=spellcheck lookupName=https://github.com/cloudnative-pg/daggerverse currentValue=main
-      DAGGER_SPELLCHECK_SHA: ff177fa24f54d1a42db569d4f993de81a9b2ff32
+      DAGGER_SPELLCHECK_SHA: 549d913699b0e7bdf50261f1d368037cca72127d
     cmds:
       - >
         GITHUB_REF= dagger -s call -m github.com/cloudnative-pg/daggerverse/spellcheck@${DAGGER_SPELLCHECK_SHA}
@@ -1366,7 +1366,7 @@ tasks:
     run: once
     env:
       # renovate: datasource=git-refs depName=protoc-gen-doc lookupName=https://github.com/cloudnative-pg/daggerverse currentValue=main
-      DAGGER_PROTOC_GEN_DOC_SHA: ff177fa24f54d1a42db569d4f993de81a9b2ff32
+      DAGGER_PROTOC_GEN_DOC_SHA: 549d913699b0e7bdf50261f1d368037cca72127d
     cmds:
       - >
         GITHUB_REF= dagger -s call -m github.com/cloudnative-pg/daggerverse/protoc-gen-doc@${DAGGER_PROTOC_GEN_DOC_SHA}
@@ -1382,7 +1382,7 @@ tasks:
     run: once
     env:
       # renovate: datasource=git-refs depName=crd-gen-refs lookupName=https://github.com/cloudnative-pg/daggerverse currentValue=main
-      DAGGER_CRDGENREF_SHA: ff177fa24f54d1a42db569d4f993de81a9b2ff32
+      DAGGER_CRDGENREF_SHA: 549d913699b0e7bdf50261f1d368037cca72127d
       # renovate: datasource=docker depName=golang versioning=docker
       GOLANG_IMAGE_VERSION: 1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d
     cmds:
