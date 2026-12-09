@@ -125,13 +125,6 @@ const config: Config = {
     '@docusaurus/theme-mermaid',
   ],
   themeConfig: {
-    announcementBar: {
-      content:
-        '⚠️ This software is experimental and under heavy development. ⚠️',
-      backgroundColor: '#ffa500',
-      textColor: '#000000',
-      isCloseable: true,
-    },
     navbar: {
       logo: {
         alt: 'CloudNativePG Logo',
