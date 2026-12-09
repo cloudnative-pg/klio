@@ -26,9 +26,9 @@ var data = identity.GetPluginMetadataResponse{ //nolint:gochecknoglobals
 	Name:          "klio.cnpg.io",
 	Version:       "0.0.21", // x-release-please-version
 	DisplayName:   "Klio",
-	ProjectUrl:    "",
-	RepositoryUrl: "",
-	License:       "",
-	LicenseUrl:    "",
-	Maturity:      "alpha",
+	ProjectUrl:    "https://cloudnative-pg.io/klio",
+	RepositoryUrl: "https://github.com/cloudnative-pg/klio",
+	License:       "Apache-2.0",
+	LicenseUrl:    "https://github.com/cloudnative-pg/klio/blob/main/LICENSE",
+	Maturity:      "stable",
 }

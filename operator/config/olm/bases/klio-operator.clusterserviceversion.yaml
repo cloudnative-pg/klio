@@ -417,7 +417,7 @@ spec:
   maintainers:
   - email: francesco.canovai@enterprisedb.com
     name: fcanovai
-  maturity: alpha
+  maturity: stable
   minKubeVersion: 1.29.0
   provider:
     name: The CloudNativePG Contributors
