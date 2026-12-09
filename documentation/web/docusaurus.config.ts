@@ -10,11 +10,11 @@ import versions from './versions.json';
 // all, so an agent can reach any version from any of them.
 const url = 'https://cloudnative-pg.io';
 const baseUrl = '/klio/';
-const llmsTxtUrl = `${url}${baseUrl}`;
+const siteUrl = `${url}${baseUrl}`;
 const llmsTxtVersions = [
-  `- [${versions[0]} (latest release)](${llmsTxtUrl}llms.txt)`,
-  `- [Dev (unreleased)](${llmsTxtUrl}next/llms.txt)`,
-  ...versions.slice(1).map((v) => `- [${v}](${llmsTxtUrl}${v}/llms.txt)`),
+  `- [${versions[0]} (latest release)](${siteUrl}llms.txt)`,
+  `- [Dev (unreleased)](${siteUrl}next/llms.txt)`,
+  ...versions.slice(1).map((v) => `- [${v}](${siteUrl}${v}/llms.txt)`),
 ].join('\n');
 
 const config: Config = {
@@ -102,7 +102,7 @@ const config: Config = {
         },
         sitemap: {
             // Pages without markdown source, hence not in llms.txt.
-            ignorePatterns: ['/klio/search/**', '/klio/docs/category/**'],
+            ignorePatterns: [`${baseUrl}search/**`, `${baseUrl}docs/category/**`],
         },
       } satisfies Preset.Options,
     ],
