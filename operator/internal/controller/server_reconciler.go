@@ -123,6 +123,11 @@ func (r *ServerReconciler) reconcileStatefulSet(
 		)
 	}
 
+	tierFlags := []string{
+		"--tier1=" + strconv.FormatBool(server.Spec.Tier1 != nil),
+		"--tier2=" + strconv.FormatBool(server.Spec.Tier2 != nil),
+	}
+
 	expected := &appsv1.StatefulSet{
 		Name:      klioName,
 		Namespace: server.Namespace,
@@ -156,13 +161,9 @@ func (r *ServerReconciler) reconcileStatefulSet(
 					SecurityContext:  r.serverPodSecurityContext(),
 					Containers: []corev1.Container{
 						{
-							Name: serverContainerName,
-							Args: []string{
-								"server",
-								"start",
-								"--tier1=" + strconv.FormatBool(server.Spec.Tier1 != nil),
-								"--tier2=" + strconv.FormatBool(server.Spec.Tier2 != nil),
-							},
+							Name:            serverContainerName,
+							Args:            append([]string{"server", "start"}, tierFlags...),
+							StartupProbe:    serverStartupProbe(tierFlags),
 							Image:           server.Spec.Image,
 							ImagePullPolicy: server.Spec.ImagePullPolicy,
 							VolumeMounts:    volumeMounts,
@@ -180,11 +181,13 @@ func (r *ServerReconciler) reconcileStatefulSet(
 	injectVolumeClaimTemplate(expected, server)
 
 	if server.Spec.Template != nil {
-		merged, err := podtemplate.Merge(&expected.Spec.Template, server.Spec.Template.ToCoreV1())
+		overlay := server.Spec.Template.ToCoreV1()
+		merged, err := podtemplate.Merge(&expected.Spec.Template, overlay)
 		if err != nil {
 			return ctrl.Result{}, fmt.Errorf("failed to merge pod templates: %w", err)
 		}
 		expected.Spec.Template = *merged
+		reconcileStartupProbe(expected.Spec.Template.Spec.Containers, overlay.Spec.Containers)
 
 		// Enforce required labels after merge to keep selector/template consistent
 		if expected.Spec.Template.Labels == nil {
@@ -530,4 +533,47 @@ func (r *ServerReconciler) buildVolumeMounts(server *kliov1alpha1.Server) []core
 	}
 
 	return volumeMounts
+}
+
+// serverStartupProbe returns the startup probe of the server container. It
+// succeeds once the server has initialized its repositories and every
+// endpoint accepts connections, so the Pod is not Ready before that.
+func serverStartupProbe(tierFlags []string) *corev1.Probe {
+	return &corev1.Probe{
+		PeriodSeconds:  2,
+		TimeoutSeconds: 5,
+		// 90 failures × 2s period: up to 3 minutes for the repository
+		// initialization.
+		FailureThreshold: 90,
+		Exec: &corev1.ExecAction{
+			Command: append([]string{"/usr/bin/klio", "server", "healthcheck"}, tierFlags...),
+		},
+	}
+}
+
+// reconcileStartupProbe fixes the server startup probe after the pod template
+// merge. The strategic merge joins the probe handlers, and Kubernetes rejects
+// a probe with more than one, so a handler from the template replaces the
+// default one.
+func reconcileStartupProbe(containers, overlayContainers []corev1.Container) {
+	server := findContainer(containers, serverContainerName)
+	if server == nil || server.StartupProbe == nil {
+		return
+	}
+
+	if overlay := findContainer(overlayContainers, serverContainerName); overlay != nil &&
+		overlay.StartupProbe != nil && overlay.StartupProbe.ProbeHandler != (corev1.ProbeHandler{}) {
+		server.StartupProbe.ProbeHandler = overlay.StartupProbe.ProbeHandler
+	}
+}
+
+// findContainer returns the container with the given name, or nil.
+func findContainer(containers []corev1.Container, name string) *corev1.Container {
+	for i := range containers {
+		if containers[i].Name == name {
+			return &containers[i]
+		}
+	}
+
+	return nil
 }

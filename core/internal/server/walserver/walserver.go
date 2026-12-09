@@ -61,13 +61,6 @@ func Start(
 		return fmt.Errorf("invalid TLS configuration: %w", err)
 	}
 
-	// Configure a listener
-	var lc net.ListenConfig
-	listener, err := lc.Listen(ctx, "tcp", walServerConfiguration.ListenAddress)
-	if err != nil {
-		return fmt.Errorf("cannot listen on TCP socket: %w", err)
-	}
-
 	// Starts the WAL server
 	opts := []grpc.ServerOption{
 		grpc.Creds(credentials.NewTLS(newReloadingTLSConfig(ctx, tlsConfiguration))),
@@ -90,6 +83,7 @@ func Start(
 		if err != nil {
 			return fmt.Errorf("error while connecting to the NATS server: %w", err)
 		}
+		defer natsConnection.Close()
 
 		if queueConnection, err = queue.New(ctx, natsConnection); err != nil {
 			return fmt.Errorf("error while setting up the queue: %w", err)
@@ -110,6 +104,14 @@ func Start(
 			},
 		),
 	)
+
+	// Listen only once the server is ready to serve: the startup probe
+	// takes an open port as the sign that initialization is complete.
+	var lc net.ListenConfig
+	listener, err := lc.Listen(ctx, "tcp", walServerConfiguration.ListenAddress)
+	if err != nil {
+		return fmt.Errorf("cannot listen on TCP socket: %w", err)
+	}
 
 	go func() {
 		// Wait for context cancellation

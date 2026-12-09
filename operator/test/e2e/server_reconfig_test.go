@@ -37,8 +37,8 @@ import (
 	kliov1alpha1 "github.com/cloudnative-pg/klio/operator/api/v1alpha1"
 	"github.com/cloudnative-pg/klio/operator/test/klio/infra"
 	"github.com/cloudnative-pg/klio/operator/test/klio/testconfig"
+	machineryConditions "github.com/cloudnative-pg/klio/operator/test/machinery/pkg/conditions"
 	"github.com/cloudnative-pg/klio/operator/test/machinery/pkg/namespaces"
-	"github.com/cloudnative-pg/klio/operator/test/utils/conditions"
 	"github.com/cloudnative-pg/klio/operator/test/utils/templates/certificates"
 	"github.com/cloudnative-pg/klio/operator/test/utils/templates/klio"
 	"github.com/cloudnative-pg/klio/operator/test/utils/templates/rustfs"
@@ -228,15 +228,18 @@ func (f *serverReconfigFeature) Run() types.StepFunc {
 		)
 		require.NoError(t, err, "StatefulSet was not reconciled with the tier2 configuration")
 
-		// Wait for server Pod to become ready again
-		t.Log("Waiting for server Pod to be ready after reconfiguration...")
+		// Wait for the Pod of the new revision to become ready: the Pod
+		// readiness alone can match the old Pod before it is replaced.
+		t.Log("Waiting for the StatefulSet rollout after reconfiguration...")
 		err = wait.For(
-			conditions.KlioServerIsReady(r, server),
+			machineryConditions.StatefulSetRolloutComplete(r, &appsv1.StatefulSet{
+				Name: stsName, Namespace: f.scenario.namespace.Name,
+			}),
 			wait.WithTimeout(10*time.Minute),
 			wait.WithInterval(10*time.Second),
 		)
-		require.NoError(t, err, "server Pod not ready after tier2 reconfiguration")
-		t.Log("Server Pod is ready after reconfiguration")
+		require.NoError(t, err, "StatefulSet rollout not complete after tier2 reconfiguration")
+		t.Log("Server Pod of the new revision is ready after reconfiguration")
 
 		// Verify the StatefulSet still has exactly one VolumeClaimTemplate:
 		// the unified "klio" one, unaffected by the tier1/tier2 change.

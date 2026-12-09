@@ -312,6 +312,7 @@ goroutines
 grpc
 gzip
 hardcodes
+healthcheck
 hostPath
 http
 https
