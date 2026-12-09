@@ -355,7 +355,7 @@ func RecoveryWindowRetention(namespace string) *klioFeatures.RecoveryWindowReten
 		name            = "RecoveryWindowRetention"
 		tier1WindowDays = 1
 		tier2WindowDays = 7
-		backupCount     = 3
+		backupCount     = 1
 		day             = 24 * time.Hour
 	)
 

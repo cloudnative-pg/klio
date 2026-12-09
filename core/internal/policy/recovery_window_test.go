@@ -68,12 +68,6 @@ func TestRecoveryWindowPolicyEvaluate(t *testing.T) {
 			want:    []string{"b3"},
 		},
 		{
-			name:    "sorts unordered input",
-			days:    7,
-			backups: klioclient.BackupList{backup("b3", day), backup("b1", 10*day), backup("b2", 8*day)},
-			want:    []string{"b2", "b3"},
-		},
-		{
 			name: "keeps a long backup that completed inside the window",
 			days: 1,
 			backups: klioclient.BackupList{

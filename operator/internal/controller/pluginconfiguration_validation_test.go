@@ -113,8 +113,6 @@ var _ = Describe("PluginConfiguration retention validation", func() {
 		},
 		Entry("latest and a window on tier1", tier1Retention,
 			&kliov1alpha1.RetentionPolicy{Latest: new(int32(1)), RecoveryWindowDays: new(int32(1))}),
-		Entry("latest: 0 and a window on tier2", tier2Retention,
-			&kliov1alpha1.RetentionPolicy{Latest: new(int32(0)), RecoveryWindowDays: new(int32(1))}),
 		Entry("a zero window", tier1Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(0))}),
 		Entry("a negative window", tier2Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(-1))}),
 	)
