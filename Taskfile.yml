@@ -1737,6 +1737,9 @@ tasks:
         sh: docker inspect --format '{{"{{"}} (index (index .HostConfig.PortBindings "6443/tcp") 0).HostPort {{"}}"}}' {{ .KIND_CLUSTER_NAME }}-control-plane
       # renovate: datasource=docker depName=golang versioning=docker
       GOLANG_IMAGE_VERSION: 1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d
+      # PostgreSQL image for the tests' CNPG Clusters. Empty keeps the default
+      # image of the installed CloudNativePG operator.
+      POSTGRES_IMG: '{{ .POSTGRES_IMG | default "" }}'
     cmds:
       - |
         kind get kubeconfig --name {{ .KIND_CLUSTER_NAME }} > {{ .KUBECONFIG_PATH }}
@@ -1745,6 +1748,7 @@ tasks:
         with-directory /src/operator operator |
         with-workdir /src/operator/test/e2e |
         with-env-variable KUBECONFIG /kube/.config |
+        with-env-variable POSTGRES_IMG "{{ .POSTGRES_IMG }}" |
         with-service-binding localhost tcp://127.0.0.1:{{ .KIND_HOSTPORT }} |
         with-exec -- sh -c "apk add kubectl" |
         with-exec -- sh -c "kubectl config set-cluster kind-{{ .KIND_CLUSTER_NAME }} --server=https://localhost:{{ .KIND_HOSTPORT }}" |

@@ -236,7 +236,7 @@ func newRetentionFeatureConfig(name, namespace string, tier1Keep, tier2Keep int3
 	// its own).
 	cnpgCluster := cnpg.GetCnpgClusterObject(
 		cnpgClusterName, namespace, 1, pluginConfigurationName,
-		cnpg.ClusterTemplateOptions{StorageClass: testCfg.StorageClass})
+		clusterTemplateOptions())
 
 	klioPluginConfig := klio.GetPluginConfigurationObject(
 		pluginConfigurationName,

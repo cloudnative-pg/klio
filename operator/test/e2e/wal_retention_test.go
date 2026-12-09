@@ -716,7 +716,7 @@ func newWALRetentionScenario(name string, namespace string) *walRetentionScenari
 	// Source CNPG cluster
 	cnpgCluster := cnpg.GetCnpgClusterObject(
 		cnpgClusterName, namespace, 1, pluginConfigurationName,
-		cnpg.ClusterTemplateOptions{StorageClass: testCfg.StorageClass})
+		clusterTemplateOptions())
 
 	// Plugin configuration with tier2 backup enabled
 	klioPluginConfiguration := klio.GetPluginConfigurationObject(

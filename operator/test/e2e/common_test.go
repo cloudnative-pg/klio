@@ -45,6 +45,15 @@ import (
 
 const klioServerName = "test-klio-server"
 
+// clusterTemplateOptions returns the CNPG Cluster template options taken from
+// the e2e test configuration.
+func clusterTemplateOptions() cnpg.ClusterTemplateOptions {
+	return cnpg.ClusterTemplateOptions{
+		StorageClass:  testCfg.StorageClass,
+		PostgresImage: testCfg.PostgresImage,
+	}
+}
+
 // createNamespace creates the namespace used by a test.
 func createNamespace(ctx context.Context, t *testing.T, r *resources.Resources, ns *corev1.Namespace) {
 	t.Helper()
@@ -94,7 +103,7 @@ func newPluginTestResources(namespace string) pluginTestResources {
 	)
 
 	cnpgCluster := cnpg.GetCnpgClusterObject("test-cluster", namespace, 1, "klio-plugin-configuration",
-		cnpg.ClusterTemplateOptions{StorageClass: testCfg.StorageClass})
+		clusterTemplateOptions())
 
 	ageSecrets := secrets.GetKlioAgeEncryptionSecrets("encryption", namespace, "testencryptionpassword123")
 	klioServer := klio.GetServerObject(

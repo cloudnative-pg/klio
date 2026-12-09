@@ -791,7 +791,7 @@ func newCompressionScenario(name string, namespace string) *compressionScenario 
 
 	cnpgCluster := cnpg.GetCnpgClusterObject(
 		cnpgClusterName, namespace, 1, pluginConfigurationName,
-		cnpg.ClusterTemplateOptions{StorageClass: testCfg.StorageClass})
+		clusterTemplateOptions())
 
 	klioPluginConfiguration := klio.GetPluginConfigurationObject(
 		pluginConfigurationName,

@@ -30,6 +30,10 @@ type ClusterTemplateOptions struct {
 	// StorageClass is the storage class for the cluster's data (and tablespace)
 	// PVCs. If empty, the cluster's default storage class is used.
 	StorageClass string
+
+	// PostgresImage is the PostgreSQL operand image. If empty, the
+	// CloudNativePG operator's default image is used.
+	PostgresImage string
 }
 
 // GetCnpgClusterObject returns a CNPG Cluster Object.
@@ -65,6 +69,10 @@ func GetCnpgClusterObject(
 
 	if opts.StorageClass != "" {
 		cluster.Spec.StorageConfiguration.StorageClass = new(opts.StorageClass)
+	}
+
+	if opts.PostgresImage != "" {
+		cluster.Spec.ImageName = opts.PostgresImage
 	}
 
 	return cluster
