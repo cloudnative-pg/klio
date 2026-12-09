@@ -33,5 +33,6 @@ Starts and manage a Klio server
 ### SEE ALSO
 
 * [klio](klio.md)	 - PostgreSQL Backup & Recovery for CloudNativePG
+* [klio server healthcheck](klio_server_healthcheck.md)	 - Checks that every endpoint of a running Klio server accepts connections
 * [klio server start](klio_server_start.md)	 - Starts a Klio server
 

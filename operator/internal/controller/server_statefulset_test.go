@@ -31,6 +31,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/tools/events"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -216,6 +217,74 @@ func TestReconcileStatefulSetPprof(t *testing.T) {
 				args[c.Name] = c.Args
 			}
 			assert.Equal(t, tc.wantArgs, args)
+		})
+	}
+}
+
+// TestReconcileStatefulSetStartupProbe asserts that the server container gets
+// a startup probe checking the enabled tiers, and that the pod template can
+// tune or replace it.
+func TestReconcileStatefulSetStartupProbe(t *testing.T) {
+	defaultCommand := []string{"/usr/bin/klio", "server", "healthcheck", "--tier1=true", "--tier2=false"}
+	tcpHandler := corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(12000)}}
+	withServer := func(c corev1.Container) *kliov1alpha1.PodTemplateSpec {
+		c.Name = "server"
+		return &kliov1alpha1.PodTemplateSpec{Spec: corev1.PodSpec{Containers: []corev1.Container{c}}}
+	}
+
+	testCases := []struct {
+		name          string
+		template      *kliov1alpha1.PodTemplateSpec
+		wantHandler   corev1.ProbeHandler
+		wantThreshold int32
+	}{
+		{
+			name:          "default",
+			wantHandler:   corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: defaultCommand}},
+			wantThreshold: 90,
+		},
+		{
+			name:          "template overrides the threshold",
+			template:      withServer(corev1.Container{StartupProbe: &corev1.Probe{FailureThreshold: 600}}),
+			wantHandler:   corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: defaultCommand}},
+			wantThreshold: 600,
+		},
+		{
+			name: "template replaces the handler",
+			template: withServer(corev1.Container{
+				StartupProbe: &corev1.Probe{ProbeHandler: tcpHandler},
+			}),
+			wantHandler:   tcpHandler,
+			wantThreshold: 90,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestServerForStatefulSet()
+			server.Spec.Template = tc.template
+
+			scheme := newTestScheme()
+			require.NoError(t, appsv1.AddToScheme(scheme))
+			fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(server).Build()
+			reconciler := &ServerReconciler{
+				Client:   fakeClient,
+				Scheme:   scheme,
+				Recorder: &events.FakeRecorder{Events: make(chan string, 10)},
+			}
+
+			_, err := reconciler.reconcileStatefulSet(context.Background(), server)
+			require.NoError(t, err)
+
+			var statefulSet appsv1.StatefulSet
+			require.NoError(t, fakeClient.Get(context.Background(), client.ObjectKey{
+				Name: "test-server-klio", Namespace: "default",
+			}, &statefulSet))
+
+			probe := statefulSet.Spec.Template.Spec.Containers[0].StartupProbe
+			require.NotNil(t, probe)
+			assert.Equal(t, tc.wantHandler, probe.ProbeHandler)
+			assert.Equal(t, tc.wantThreshold, probe.FailureThreshold)
 		})
 	}
 }

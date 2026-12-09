@@ -110,12 +110,17 @@ var startCmd = &cobra.Command{
 	},
 }
 
+// addServerFlags adds the flags selecting the server components, shared by
+// the commands that start and check a server so their defaults cannot drift.
+func addServerFlags(cmd *cobra.Command) {
+	socketPath := path.Join(os.TempDir(), ".klio-admin")
+	cmd.Flags().Bool("tier1", true, "Enables Tier1 server components")
+	cmd.Flags().Bool("tier2", false, "Enables Tier2 server components")
+	cmd.Flags().String("socket-path", socketPath, "Unix socket used by the administration server")
+}
+
 //nolint:gochecknoinits
 func init() {
-	socketPath := path.Join(os.TempDir(), ".klio-admin")
-	startCmd.Flags().Bool("tier1", true, "Enables Tier1 server components")
-	startCmd.Flags().Bool("tier2", false, "Enables Tier2 server components")
-	startCmd.Flags().String("socket-path", socketPath, "Unix socket used by the administration server")
-
+	addServerFlags(startCmd)
 	ServerCmd.AddCommand(startCmd)
 }

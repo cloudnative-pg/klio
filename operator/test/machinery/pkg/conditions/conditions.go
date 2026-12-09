@@ -103,6 +103,35 @@ func DeploymentRolloutComplete(r *resources.Resources, deployment *appsv1.Deploy
 	}
 }
 
+// StatefulSetRolloutComplete reports whether the StatefulSet's current spec
+// has fully rolled out, mirroring `kubectl rollout status`: the controller has
+// observed this generation, every replica runs the update revision, and all
+// of them are ready. Pod readiness alone can match a Pod of the previous
+// revision that has not been replaced yet.
+func StatefulSetRolloutComplete(r *resources.Resources, sts *appsv1.StatefulSet) wait.ConditionWithContextFunc {
+	return func(ctx context.Context) (bool, error) {
+		current := &appsv1.StatefulSet{}
+		if err := r.Get(ctx, sts.Name, sts.Namespace, current); err != nil {
+			return false, fmt.Errorf("failed to get StatefulSet: %w", err)
+		}
+
+		// Until the controller observes the current spec, the status below
+		// still reflects the previous generation.
+		if current.Status.ObservedGeneration < current.Generation {
+			return false, nil
+		}
+
+		replicas := int32(1)
+		if current.Spec.Replicas != nil {
+			replicas = *current.Spec.Replicas
+		}
+
+		return current.Status.UpdateRevision == current.Status.CurrentRevision &&
+			current.Status.UpdatedReplicas == replicas &&
+			current.Status.ReadyReplicas == replicas, nil
+	}
+}
+
 // BackupIsFailed checks if the given backup has reached the failed phase.
 func BackupIsFailed(r *resources.Resources, backup k8s.Object) wait.ConditionWithContextFunc {
 	return func(ctx context.Context) (bool, error) {
