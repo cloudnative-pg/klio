@@ -1,8 +1,21 @@
 import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
+import versions from './versions.json';
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
+
+// Each docs version has its own llms.txt: the latest release at the root, Dev
+// under `next/`, older releases under `<version>/`. Every index lists them
+// all, so an agent can reach any version from any of them.
+const url = 'https://cloudnative-pg.io';
+const baseUrl = '/klio/';
+const siteUrl = `${url}${baseUrl}`;
+const llmsTxtVersions = [
+  `- [${versions[0]} (latest release)](${siteUrl}llms.txt)`,
+  `- [Dev (unreleased)](${siteUrl}next/llms.txt)`,
+  ...versions.slice(1).map((v) => `- [${v}](${siteUrl}${v}/llms.txt)`),
+].join('\n');
 
 const config: Config = {
   title: 'Klio',
@@ -10,10 +23,10 @@ const config: Config = {
   tagline: 'Multi-tiered backup and recovery CNPG-I plugin for CloudNativePG',
 
   // Set the production url of your site here
-  url: 'https://cloudnative-pg.github.io',
+  url,
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
-  baseUrl: '/klio/',
+  baseUrl,
   trailingSlash: true,
 
   // GitHub pages deployment config.
@@ -39,6 +52,27 @@ const config: Config = {
     mermaid: true,
   },
 
+  plugins: [
+    [
+      'docusaurus-plugin-llms',
+      {
+        // Emit a .md copy of every page and link to it from llms.txt.
+        generateMarkdownFiles: true,
+        // One llms.txt per version: the latest release at the root, Dev in
+        // `next/`, older releases in `<version>/`. The plugin writes each
+        // version's markdown pages under that folder too, such as
+        // `next/docs/next/user.md`, so only latest-release pages are at their
+        // page URL plus `.md`.
+        versions: 'auto',
+        excludeImports: true,
+        // Point image links at the hashed files under assets/images/.
+        rewriteImageUrls: true,
+        rootContent:
+          'This file contains links to documentation sections following the ' +
+          `llmstxt.org standard.\n\n## Versions\n\n${llmsTxtVersions}`,
+      },
+    ],
+  ],
   presets: [
     [
       'classic',
@@ -47,16 +81,28 @@ const config: Config = {
           path: 'docs',
           sidebarPath: './sidebars.ts',
             includeCurrentVersion: true, // Include the current version in the sidebar
+            // Only the latest release is indexed by search engines and listed
+            // in the sitemap; Dev and older releases get noindex.
             versions:{
               current:{
                   label: 'Dev',
                   badge: true,
                   banner: "unreleased",
+                  noIndex: true,
               },
+              ...Object.fromEntries(
+                  versions.slice(1).map((v) => [v, {noIndex: true}]),
+              ),
             }
         },
+        // No blog: the default plugin would publish an empty /klio/blog/ page.
+        blog: false,
         theme: {
             customCss: './src/css/custom.css',
+        },
+        sitemap: {
+            // Pages without markdown source, hence not in llms.txt.
+            ignorePatterns: [`${baseUrl}search/**`, `${baseUrl}docs/category/**`],
         },
       } satisfies Preset.Options,
     ],
