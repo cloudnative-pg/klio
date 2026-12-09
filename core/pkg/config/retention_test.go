@@ -71,3 +71,19 @@ func TestRetentionPolicyValidate(t *testing.T) {
 		})
 	}
 }
+
+// Data.Validate rejects an invalid retention policy on either tier.
+func TestDataValidateRetentionPolicy(t *testing.T) {
+	invalid := &RetentionPolicy{Latest: new(int32(1)), RecoveryWindowDays: new(int32(7))}
+
+	for name, data := range map[string]*Data{
+		"tier1": {Tier1RetentionPolicy: invalid},
+		"tier2": {Tier2RetentionPolicy: invalid},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := data.Validate(); !errors.Is(err, ErrConflictingRetentionPolicy) {
+				t.Fatalf("Validate() error = %v, want %v", err, ErrConflictingRetentionPolicy)
+			}
+		})
+	}
+}

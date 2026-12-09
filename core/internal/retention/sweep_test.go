@@ -419,3 +419,24 @@ func TestDeletionCandidatesRecoveryWindow(t *testing.T) {
 		})
 	}
 }
+
+// A policy with only a recovery window must not be skipped as disabled.
+func TestRetentionDisabled(t *testing.T) {
+	tests := []struct {
+		name   string
+		policy *grpc.TierRetentionPolicy
+		want   bool
+	}{
+		{name: "latest zero and no window", policy: &grpc.TierRetentionPolicy{}, want: true},
+		{name: "latest only", policy: &grpc.TierRetentionPolicy{Latest: 1}, want: false},
+		{name: "recovery window only", policy: &grpc.TierRetentionPolicy{RecoveryWindowDays: 7}, want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := retentionDisabled(tt.policy); got != tt.want {
+				t.Fatalf("retentionDisabled() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
