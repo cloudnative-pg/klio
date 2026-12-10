@@ -412,7 +412,6 @@ func TestInternalConsumeMessagesAcksOnSuccess(t *testing.T) {
 	js, consumer := newTestConsumer(t, nc, subject, 5, 500*time.Millisecond)
 
 	var calls atomic.Int32
-	//nolint:unparam // must satisfy the WALTaskHandler signature
 	handler := func(_ context.Context, _ *WALTask, _ nats.Header, _ uint64) error {
 		calls.Add(1)
 
@@ -451,7 +450,6 @@ func TestInternalConsumeMessagesTerminatesInvalidMessage(t *testing.T) {
 	js, consumer := newTestConsumer(t, nc, subject, 5, 500*time.Millisecond)
 
 	var calls atomic.Int32
-	//nolint:unparam // must satisfy the WALTaskHandler signature
 	handler := func(_ context.Context, _ *WALTask, _ nats.Header, _ uint64) error {
 		calls.Add(1)
 
