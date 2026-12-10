@@ -13,7 +13,7 @@ on:
         type: string
         default: ""
       postgres-image:
-        description: "PostgreSQL image for the e2e tests. Empty uses the CloudNativePG default"
+        description: "PostgreSQL image for the Kind e2e tests. Empty uses the CloudNativePG default"
         type: string
         default: ""
   push:
@@ -285,7 +285,13 @@ jobs:
     name: Integration Tests
     needs:
       - change-triage
-    if: needs.change-triage.outputs.core-changed == 'true' || needs.change-triage.outputs.operator-changed == 'true'
+    # A manual run that picks a CloudNativePG or PostgreSQL version asks for
+    # these tests, whatever files the triggering commit changed.
+    if: >-
+      needs.change-triage.outputs.core-changed == 'true' ||
+      needs.change-triage.outputs.operator-changed == 'true' ||
+      (github.event_name == 'workflow_dispatch' &&
+      (inputs.cnpg-version != '' || inputs.postgres-image != ''))
     runs-on: ${{ vars.CI_RUNNERS || 'ubuntu-latest' }}
     permissions:
       contents: read
