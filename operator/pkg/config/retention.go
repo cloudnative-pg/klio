@@ -19,9 +19,14 @@ SPDX-License-Identifier: Apache-2.0
 
 package config
 
-// RetentionPolicy defines how many backups we should keep.
+// RetentionPolicy defines which backups we should keep. Latest and
+// RecoveryWindowDays are mutually exclusive.
 type RetentionPolicy struct {
 	// Latest is the number of latest backups to keep. Zero disables
 	// retention: every backup is kept, the same as leaving this policy unset.
 	Latest *int32 `json:"latest,omitempty" mapstructure:"latest"`
+
+	// RecoveryWindowDays keeps the backups needed to recover to any point in
+	// time within this many days.
+	RecoveryWindowDays *int32 `json:"recovery_window_days,omitempty" mapstructure:"recovery_window_days"`
 }

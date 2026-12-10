@@ -25,9 +25,11 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
 	"github.com/cloudnative-pg/klio/core/internal/grpc"
+	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
 // relayCase is a cluster about to be relayed to tier2.
@@ -49,7 +51,7 @@ func relayCases() []relayCase {
 	backups := func(startedAt ...int64) klioclient.BackupList {
 		list := make(klioclient.BackupList, 0, len(startedAt))
 		for _, at := range startedAt {
-			list = append(list, klioclient.BackupMetadata{Name: fmt.Sprintf("b%d", at), StartedAt: at})
+			list = append(list, klioclient.BackupMetadata{Name: fmt.Sprintf("b%d", at), StartedAt: at, StoppedAt: at})
 		}
 
 		return list
@@ -172,8 +174,8 @@ func TestBackupsToRelay(t *testing.T) {
 
 	t.Run("a negative latest is rejected", func(t *testing.T) {
 		_, err := BackupsToRelay(&grpc.TierRetentionPolicy{Latest: -1}, nil, nil, nil)
-		if !errors.Is(err, ErrInvalidRetentionLatest) {
-			t.Fatalf("BackupsToRelay() error = %v, want %v", err, ErrInvalidRetentionLatest)
+		if !errors.Is(err, config.ErrInvalidRetentionLatest) {
+			t.Fatalf("BackupsToRelay() error = %v, want %v", err, config.ErrInvalidRetentionLatest)
 		}
 	})
 }
@@ -264,4 +266,31 @@ func permutations(names []string) [][]string {
 	}
 
 	return result
+}
+
+// With a tier2 recovery window, a backup that tier2 would not keep is not
+// relayed.
+func TestBackupsToRelayRecoveryWindow(t *testing.T) {
+	now := time.Now()
+	backup := func(name string, stoppedAgo time.Duration) klioclient.BackupMetadata {
+		stoppedAt := now.Add(-stoppedAgo)
+
+		return klioclient.BackupMetadata{
+			Name:      name,
+			StartedAt: stoppedAt.Add(-time.Minute).Unix(),
+			StoppedAt: stoppedAt.Unix(),
+		}
+	}
+
+	day := 24 * time.Hour
+	tier1 := klioclient.BackupList{backup("b1", 10*day), backup("b2", 8*day), backup("b3", day)}
+
+	got, err := BackupsToRelay(&grpc.TierRetentionPolicy{RecoveryWindowDays: 7}, tier1, nil, nil)
+	if err != nil {
+		t.Fatalf("BackupsToRelay() error = %v", err)
+	}
+
+	if want := []string{"b2", "b3"}; !slices.Equal(got, want) {
+		t.Fatalf("BackupsToRelay() = %v, want %v", got, want)
+	}
 }

@@ -331,6 +331,32 @@ func TestGenerateConfig(t *testing.T) {
 			},
 		},
 		{
+			name: "recovery window retention policies",
+			spec: kliov1alpha1.PluginConfigurationSpec{
+				ServerAddress: testServerAddress,
+				Mode:          kliov1alpha1.ModeStandard,
+				ClusterName:   testClusterName,
+				Tier1: &kliov1alpha1.Tier1PluginConfiguration{
+					RetentionPolicy: &kliov1alpha1.RetentionPolicy{
+						RecoveryWindowDays: new(int32(7)),
+					},
+				},
+				Tier2: &kliov1alpha1.Tier2PluginConfiguration{
+					EnableBackup: true,
+					RetentionPolicy: &kliov1alpha1.RetentionPolicy{
+						RecoveryWindowDays: new(int32(93)),
+					},
+				},
+			},
+			configKey: ArchiveConfigKey,
+			assertions: func(t *testing.T, cfg *config.Data) {
+				t.Helper()
+				assert.Equal(t, new(int32(7)), cfg.Tier1RetentionPolicy.RecoveryWindowDays)
+				assert.Nil(t, cfg.Tier1RetentionPolicy.Latest)
+				assert.Equal(t, new(int32(93)), cfg.Tier2RetentionPolicy.RecoveryWindowDays)
+			},
+		},
+		{
 			name: "tier1 and tier2 compression policies are set",
 			spec: kliov1alpha1.PluginConfigurationSpec{
 				ServerAddress: testServerAddress,

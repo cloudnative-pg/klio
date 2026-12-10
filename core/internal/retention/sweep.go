@@ -36,10 +36,6 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/server/walserver"
 )
 
-// ErrInvalidRetentionLatest is returned when a stored retention policy asks to
-// keep a negative number of backups.
-var ErrInvalidRetentionLatest = errors.New("invalid retention policy: latest must be greater than or equal to 0")
-
 // backupDeleter is the subset of klioclient.Client that sweepCluster needs.
 type backupDeleter interface {
 	// ListBackups lists only the backups whose snapshots are all present.
@@ -234,8 +230,7 @@ func (s *Sweeper) sweepCluster(
 		return 0, err
 	}
 
-	// latest: 0 disables retention: no backup is deleted.
-	if tierPolicy.GetLatest() == 0 {
+	if retentionDisabled(tierPolicy) {
 		contextLogger.Debug("Retention disabled for cluster, skipping",
 			"tier", tc.name, "cluster", clusterName)
 
@@ -258,7 +253,7 @@ func (s *Sweeper) sweepCluster(
 
 	if len(toDelete) == 0 {
 		contextLogger.Debug("No backup is out of retention",
-			"tier", tc.name, "cluster", clusterName, "latest", tierPolicy.GetLatest(), "backups", backups)
+			"tier", tc.name, "cluster", clusterName, "policy", evaluator.String(), "backups", backups)
 
 		return 0, nil
 	}
@@ -269,7 +264,7 @@ func (s *Sweeper) sweepCluster(
 	}
 
 	contextLogger.Info("Deleting out-of-retention backups",
-		"tier", tc.name, "cluster", clusterName, "latest", tierPolicy.GetLatest(),
+		"tier", tc.name, "cluster", clusterName, "policy", evaluator.String(),
 		"backups", backups, "toDelete", backupNames(targets))
 
 	deleted, err := deleteBackups(ctx, tc.backupClient, targets)
@@ -326,9 +321,7 @@ func deletionCandidates(
 	evaluator policy.Policy,
 	complete klioclient.BackupList,
 ) (klioclient.BackupList, error) {
-	// Evaluate sorts and slices in place; operate on a copy so the caller's
-	// slice (and its original order) is left untouched.
-	keep := evaluator.Evaluate(append(klioclient.BackupList{}, complete...))
+	keep := evaluator.Evaluate(complete)
 	toDelete := diffByName(complete, keep)
 
 	// Nothing to guard: skip the tier2 listings, which are expensive.
@@ -410,19 +403,27 @@ func backupNameSet(backups klioclient.BackupList) map[string]struct{} {
 	return names
 }
 
+// retentionDisabled reports whether p deletes nothing: latest: 0 and no
+// recovery window.
+func retentionDisabled(p *grpc.TierRetentionPolicy) bool {
+	return p.GetLatest() == 0 && p.GetRecoveryWindowDays() == 0
+}
+
 // policyFromProto builds the policy.Policy that implements a cluster's
-// stored TierRetentionPolicy. The only strategy today is keep-latest-N; a
-// future retention shape (e.g. time-based) would add a case here rather
-// than changing anything else in the sweep.
+// stored TierRetentionPolicy: a recovery window when set, keep-latest-N
+// otherwise.
 //
-//nolint:ireturn // policy.Policy is the deliberate extension point described above.
+//nolint:ireturn // policy.Policy is the extension point for retention strategies.
 func policyFromProto(p *grpc.TierRetentionPolicy) (policy.Policy, error) {
-	latest := int(p.GetLatest())
-	if latest < 0 {
-		return nil, fmt.Errorf("%w: got %d", ErrInvalidRetentionLatest, latest)
+	if err := walserver.ValidateTierRetentionPolicy(p); err != nil {
+		return nil, err
 	}
 
-	return &policy.LatestPolicy{Count: latest}, nil
+	if days := p.GetRecoveryWindowDays(); days != 0 {
+		return &policy.RecoveryWindowPolicy{Days: int(days)}, nil
+	}
+
+	return &policy.LatestPolicy{Count: int(p.GetLatest())}, nil
 }
 
 // diffByName returns the entries of all that are not present (by Name) in

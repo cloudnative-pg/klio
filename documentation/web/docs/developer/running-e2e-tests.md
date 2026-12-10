@@ -136,14 +136,21 @@ The E2E tests are located in `operator/test/e2e/` and include:
   recovery Server gets the unified `klio` PVC/mount, same as a tier1
   server
 - **`retention_test.go`** - Combined tier1/tier2 retention tests:
-   - `Retention`: verifies both tiers converge to their configured
-    backup count and that each tier's oldest remaining WAL segment
-    matches what its surviving backups require
-   - `RelayTighterTier2Retention`: with a tier2 retention tighter than
-    tier1's, verifies that the relay does not copy back the backups that
-    tier2 retention removed, that it still completes a backup that tier2
-    holds only in part, and that tier1 retention still deletes the
-    backups that tier2 no longer holds
+   - `LatestRetention`: with `latest: 1` on tier1 and `latest: 2` on tier2,
+    verifies both tiers converge to their configured backup count and
+    that each tier's oldest remaining WAL segment matches what its
+    surviving backups require
+   - `RelayTighterTier2Retention`: with a tier2 `latest` tighter than
+    tier1's (`latest: 2` on tier1, `latest: 1` on tier2), verifies that
+    the relay does not copy back the backups that tier2 retention
+    removed, that it still completes a backup that tier2 holds only in
+    part, and that tier1 retention still deletes the backups that tier2
+    no longer holds
+   - `RecoveryWindowRetention`: with a `recoveryWindowDays` of 1 on tier1
+    and 7 on tier2, verifies that the windows reach the Klio server.
+    It then plants backups completed 10 and 5 days ago on both tiers, and
+    verifies that tier1 deletes only the 10-day-old one while tier2 keeps
+    both
 - **`incomplete_backup_test.go`** - Backups missing one of their
   snapshots: verifies such a backup is not listed; that one damaged on
   both tiers is reported `UNRECOVERABLE` by
@@ -197,6 +204,8 @@ Klio-specific feature types, reused by the tests above, live in
 - **`incomplete_backup.go`** - `NewIncompleteBackupFeature`
 - **`pvc_resize.go`** - `NewPVCResizeFeature`
 - **`retention.go`** - `NewRetentionFeature`
+- **`recovery_window_retention.go`** -
+  `NewRecoveryWindowRetentionFeature`
 
 ## Test Configuration
 

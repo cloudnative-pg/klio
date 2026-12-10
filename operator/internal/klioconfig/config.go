@@ -163,7 +163,8 @@ func convertRetentionPolicy(p *kliov1alpha1.RetentionPolicy) *config.RetentionPo
 	}
 
 	return &config.RetentionPolicy{
-		Latest: p.Latest,
+		Latest:             p.Latest,
+		RecoveryWindowDays: p.RecoveryWindowDays,
 	}
 }
 

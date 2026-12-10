@@ -1,6 +1,7 @@
 ACLs
 AES
 APIs
+AtMostOneOf
 BackupID
 BackupManifest
 Benchmarking
@@ -82,6 +83,7 @@ ImageConfiguration
 ImagePullPolicy
 ImagePullSecrets
 IncompleteBackup
+InvalidArgument
 JSON
 Jaeger
 JetStream
@@ -182,6 +184,7 @@ QueueStatusResponse
 RECOVERABLE
 RPO
 ReadOnly
+RecoveryWindowDays
 RefreshRequest
 RefreshResult
 RequestWALStart
@@ -377,6 +380,7 @@ pullSecrets
 quickstart
 readinessProbe
 recompressed
+recoveryWindowDays
 relayed
 renewBefore
 restorable

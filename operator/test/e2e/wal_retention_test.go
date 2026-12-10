@@ -288,15 +288,13 @@ func (s *walRetentionScenario) deleteBackup(
 	r *resources.Resources,
 	backupName string,
 ) error {
-	const klioConfigPath = "/var/lib/postgresql/klio/klio-archive"
-
 	var stdout, stderr bytes.Buffer
 	deleteCmd := []string{
 		"klio",
 		"backup",
 		"delete",
 		"--config",
-		klioConfigPath,
+		klioClientConfigPath,
 		backupName,
 	}
 
@@ -324,8 +322,6 @@ func (s *walRetentionScenario) verifyBackups(
 	r *resources.Resources,
 	backupNames []string,
 ) error {
-	const klioConfigPath = "/var/lib/postgresql/klio/klio-archive"
-
 	var stdout, stderr bytes.Buffer
 
 	verifyCmd := make([]string, 0, 6+len(backupNames))
@@ -334,7 +330,7 @@ func (s *walRetentionScenario) verifyBackups(
 		"backup",
 		"verify",
 		"--config",
-		klioConfigPath,
+		klioClientConfigPath,
 		"--tiers=tier1",
 	)
 	verifyCmd = append(verifyCmd, backupNames...)
@@ -364,15 +360,13 @@ func (s *walRetentionScenario) listBackups(
 	ctx context.Context,
 	r *resources.Resources,
 ) ([]string, error) {
-	const klioConfigPath = "/var/lib/postgresql/klio/klio-archive"
-
 	var stdout, stderr bytes.Buffer
 	listCmd := []string{
 		"klio",
 		"backup",
 		"list",
 		"--config",
-		klioConfigPath,
+		klioClientConfigPath,
 	}
 
 	err := r.ExecInPod(

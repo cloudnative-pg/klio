@@ -21,6 +21,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 )
 
@@ -36,6 +37,14 @@ func (d *Data) Validate() error {
 
 	if err := d.Client.Validate(); err != nil {
 		errs = errors.Join(errs, err)
+	}
+
+	if err := d.Tier1RetentionPolicy.Validate(); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("tier1 retention: %w", err))
+	}
+
+	if err := d.Tier2RetentionPolicy.Validate(); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("tier2 retention: %w", err))
 	}
 
 	if err := d.Tier1CompressionPolicy.Validate(); err != nil {

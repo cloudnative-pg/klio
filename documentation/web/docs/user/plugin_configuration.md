@@ -253,10 +253,32 @@ spec:
       latest: 10
 ```
 
-`latest` is the only retention option: it keeps the N most recent backups on
-that tier and deletes the rest. `latest: 0` disables retention on that tier,
-the same as not setting `retention` at all: no backup is ever automatically
-deleted on that tier.
+Each tier sets one of two retention options, `latest` or
+`recoveryWindowDays`.
+Setting both on the same tier is rejected.
+
+`latest` keeps the N most recent backups on that tier and deletes the rest.
+`latest: 0` disables retention on that tier, the same as not setting
+`retention` at all: no backup is ever automatically deleted on that tier.
+
+`recoveryWindowDays` keeps the backups needed to recover to any point in time
+within the last N days: every backup completed within the window, plus the
+newest backup completed before it. Older backups are deleted. N must be at
+least 1. This is the behavior of the `retentionPolicy` of the
+[Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/docs/retention/),
+with the window written as a number of days: `30d` becomes `30`, `2w`
+becomes `14`, and `3m` becomes `93` (Barman counts a month as 31 days).
+
+```yaml
+spec:
+  tier1:
+    retention:
+      recoveryWindowDays: 7
+  tier2:
+    enableBackup: true
+    retention:
+      recoveryWindowDays: 93
+```
 
 Retention is evaluated periodically by the Klio server, not only right after
 a backup completes, so out-of-retention backups are removed even if no new
@@ -275,6 +297,26 @@ it: see [Incomplete Backups](backup_and_restore.md#incomplete-backups).
 
 The Klio server automatically deletes WAL files that are no longer needed
 for recovery by any retained backup on that tier.
+
+To check the retention policy the Klio server applies to a cluster, run
+`klio retention get` in the `klio-plugin` sidecar of one of its instances:
+
+```sh
+kubectl exec cluster-example-1 -c klio-plugin -- \
+  klio retention get --config /var/lib/postgresql/klio/klio-archive
+```
+
+```json
+{"retention_policy":{"tier1_policy":{"recovery_window_days":7},"tier2_policy":{"recovery_window_days":93}}}
+```
+
+The instance that runs a backup sends the retention policy to the Klio server
+when the backup starts, so a policy change takes effect with the next backup.
+Its `klio-plugin` sidecar then logs the policy as `Effective retention policy`:
+
+```json
+{"level":"info","ts":"2026-12-02T10:44:47.460712196Z","msg":"Effective retention policy","logging_pod":"cluster-example-1","effectivePolicy":"{\"retention_policy\":{\"tier1_policy\":{\"recovery_window_days\":7},\"tier2_policy\":{\"recovery_window_days\":93}}}\n"}
+```
 
 ### Compression policies
 
@@ -504,8 +546,9 @@ At least one of `enableBackup` or `enableRecovery` must be `true`.
   Tier 1.
 
 - **`retention`**: Configure a separate retention policy for Tier 2.
-  Typically, you would keep more backups on Tier 2 than on Tier 1, since
-  object storage is more cost-effective for long-term storage.
+  Typically, you would retain backups longer on Tier 2 than on Tier 1 (a
+  larger `latest` or a longer `recoveryWindowDays`), since object storage is
+  more cost-effective for long-term storage.
 
 See the [Architecture documentation](./concepts/architectures.md#tier-2-secondary-storage-object-storage)
 for more details on Tier 2 storage.

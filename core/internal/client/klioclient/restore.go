@@ -20,6 +20,7 @@ SPDX-License-Identifier: Apache-2.0
 package klioclient
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -128,7 +129,25 @@ func (l BackupList) SortByAscendingTime() {
 	})
 }
 
-// GetLatestBackup gets the latest backup.
+// SortedByCompletionTime returns a copy of the backup list sorted by
+// completion time (StoppedAt), oldest first. Overlapping backups can complete
+// in a different order than they started. Ties are broken by StartedAt and
+// Name, so the order does not depend on the input order.
+func (l BackupList) SortedByCompletionTime() BackupList {
+	sorted := slices.Clone(l)
+	slices.SortFunc(sorted, func(a, b BackupMetadata) int {
+		return cmp.Or(
+			cmp.Compare(a.StoppedAt, b.StoppedAt),
+			cmp.Compare(a.StartedAt, b.StartedAt),
+			cmp.Compare(a.Name, b.Name),
+		)
+	})
+
+	return sorted
+}
+
+// GetLatestBackup gets the most recently started backup: it needs the least
+// WAL to replay.
 func (l BackupList) GetLatestBackup() *BackupMetadata {
 	if len(l) == 0 {
 		return nil

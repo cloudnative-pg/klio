@@ -218,13 +218,22 @@ func (s *PluginConfigurationSpec) GetWALPrefetch() WALPrefetchConfiguration {
 	return result
 }
 
-// RetentionPolicy defines how many backups we should keep.
+// RetentionPolicy defines which backups we should keep. Latest and
+// RecoveryWindowDays are mutually exclusive.
+// +kubebuilder:validation:AtMostOneOf=latest;recoveryWindowDays
 type RetentionPolicy struct {
 	// Latest is the number of latest backups to keep. Zero disables
 	// retention: every backup is kept, the same as leaving this policy unset.
 	// +optional
 	// +kubebuilder:validation:Minimum=0
 	Latest *int32 `json:"latest,omitempty" mapstructure:"latest"`
+
+	// RecoveryWindowDays keeps the backups needed to recover to any point in
+	// time within this many days: every backup completed within the window,
+	// plus the newest one completed before it.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	RecoveryWindowDays *int32 `json:"recoveryWindowDays,omitempty" mapstructure:"recoveryWindowDays"`
 }
 
 // PluginConfigurationStatus defines the observed state of ClientConfig.

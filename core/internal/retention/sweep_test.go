@@ -24,10 +24,12 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
 	"github.com/cloudnative-pg/klio/core/internal/grpc"
 	"github.com/cloudnative-pg/klio/core/internal/policy"
+	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
 // stubTier2Client is a minimal backupDeleter stub for testing
@@ -94,7 +96,7 @@ func (s *stubDeleter) DeleteBackup(_ context.Context, host string, name string) 
 
 func TestProtectUnsyncedToTier2(t *testing.T) {
 	backup := func(name string, startedAt int64) klioclient.BackupMetadata {
-		return klioclient.BackupMetadata{Name: name, StartedAt: startedAt}
+		return klioclient.BackupMetadata{Name: name, StartedAt: startedAt, StoppedAt: startedAt}
 	}
 
 	tests := []struct {
@@ -215,7 +217,7 @@ func TestProtectUnsyncedToTier2(t *testing.T) {
 
 func TestDeletionCandidates(t *testing.T) {
 	backup := func(name string, startedAt int64) klioclient.BackupMetadata {
-		return klioclient.BackupMetadata{Name: name, StartedAt: startedAt}
+		return klioclient.BackupMetadata{Name: name, StartedAt: startedAt, StoppedAt: startedAt}
 	}
 
 	tests := []struct {
@@ -283,8 +285,8 @@ func TestDeletionCandidates(t *testing.T) {
 func TestPolicyFromProto(t *testing.T) {
 	t.Run("a negative latest is rejected", func(t *testing.T) {
 		_, err := policyFromProto(&grpc.TierRetentionPolicy{Latest: -1})
-		if !errors.Is(err, ErrInvalidRetentionLatest) {
-			t.Fatalf("policyFromProto() error = %v, want %v", err, ErrInvalidRetentionLatest)
+		if !errors.Is(err, config.ErrInvalidRetentionLatest) {
+			t.Fatalf("policyFromProto() error = %v, want %v", err, config.ErrInvalidRetentionLatest)
 		}
 	})
 
@@ -293,6 +295,18 @@ func TestPolicyFromProto(t *testing.T) {
 			if _, err := policyFromProto(&grpc.TierRetentionPolicy{Latest: latest}); err != nil {
 				t.Errorf("policyFromProto(latest=%d) unexpected error: %v", latest, err)
 			}
+		}
+	})
+
+	t.Run("a recovery window builds a recovery window policy", func(t *testing.T) {
+		got, err := policyFromProto(&grpc.TierRetentionPolicy{RecoveryWindowDays: 14})
+		if err != nil {
+			t.Fatalf("policyFromProto() error = %v", err)
+		}
+
+		window, ok := got.(*policy.RecoveryWindowPolicy)
+		if !ok || window.Days != 14 {
+			t.Fatalf("policyFromProto() = %v, want a 14-day recovery window", got)
 		}
 	})
 }
@@ -337,5 +351,92 @@ func TestBackupNames(t *testing.T) {
 
 	if want := []string{"h1/a", "h2/b"}; !slices.Equal(got, want) {
 		t.Errorf("backupNames() = %v, want %v", got, want)
+	}
+}
+
+// With a tier2 recovery window, the tier1 sync guard deletes a backup that
+// tier1 drops only when tier2 holds it or tier2's window would not keep it.
+func TestDeletionCandidatesRecoveryWindow(t *testing.T) {
+	day := 24 * time.Hour
+	now := time.Now()
+	backup := func(name string, stoppedAgo time.Duration) klioclient.BackupMetadata {
+		stoppedAt := now.Add(-stoppedAgo)
+
+		return klioclient.BackupMetadata{
+			Name:      name,
+			StartedAt: stoppedAt.Add(-time.Minute).Unix(),
+			StoppedAt: stoppedAt.Unix(),
+		}
+	}
+
+	// tier1 keeps 1w: b8 is the newest before its window, so b10 drops.
+	complete := klioclient.BackupList{backup("b10", 10*day), backup("b8", 8*day), backup("b3", 3*day)}
+	tier1Policy := &policy.RecoveryWindowPolicy{Days: 7}
+
+	tests := []struct {
+		name      string
+		tier2Days int32
+		want      []string
+	}{
+		{
+			// tier2 keeps only b3, the newest before its 1d window: it will
+			// never need b10, so tier1 can delete it.
+			name:      "a backup that a tighter tier2 window drops is released",
+			tier2Days: 1,
+			want:      []string{"b10"},
+		},
+		{
+			// tier2 keeps everything within 2w, b10 included: tier1 holds it
+			// until the relay copies it.
+			name:      "a backup that a looser tier2 window keeps is protected",
+			tier2Days: 14,
+			want:      nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tc := tierConfig{
+				name:            "tier1",
+				syncGuardClient: &stubTier2Client{backups: klioclient.BackupList{backup("b3", 3*day)}},
+			}
+			retentionPolicy := &grpc.RetentionPolicy{
+				Tier2Policy: &grpc.TierRetentionPolicy{RecoveryWindowDays: tt.tier2Days},
+			}
+
+			got, err := deletionCandidates(context.Background(), "cluster-a", tc, retentionPolicy, tier1Policy, complete)
+			if err != nil {
+				t.Fatalf("deletionCandidates() error = %v", err)
+			}
+
+			var names []string
+			for _, b := range got {
+				names = append(names, b.Name)
+			}
+			if !slices.Equal(names, tt.want) {
+				t.Fatalf("deletionCandidates() = %v, want %v", names, tt.want)
+			}
+		})
+	}
+}
+
+// A policy with only a recovery window must not be skipped as disabled.
+func TestRetentionDisabled(t *testing.T) {
+	tests := []struct {
+		name   string
+		policy *grpc.TierRetentionPolicy
+		want   bool
+	}{
+		{name: "latest zero and no window", policy: &grpc.TierRetentionPolicy{}, want: true},
+		{name: "latest only", policy: &grpc.TierRetentionPolicy{Latest: 1}, want: false},
+		{name: "recovery window only", policy: &grpc.TierRetentionPolicy{RecoveryWindowDays: 7}, want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := retentionDisabled(tt.policy); got != tt.want {
+				t.Fatalf("retentionDisabled() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

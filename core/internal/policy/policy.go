@@ -22,33 +22,16 @@ SPDX-License-Identifier: Apache-2.0
 package policy
 
 import (
+	"fmt"
+
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
 )
 
 // Policy decides which of a cluster's backups to keep.
 type Policy interface {
+	fmt.Stringer
+
 	// Evaluate returns the subset of backupList that should be kept; the
 	// rest are out of retention.
 	Evaluate(backupList klioclient.BackupList) klioclient.BackupList
-}
-
-// LatestPolicy keeps the Count most recent backups. Count == 0 disables
-// retention: every backup is kept, the same as having no policy at all.
-type LatestPolicy struct {
-	Count int
-}
-
-// Evaluate implements Policy.
-func (p *LatestPolicy) Evaluate(backupList klioclient.BackupList) klioclient.BackupList {
-	if p.Count == 0 {
-		return backupList
-	}
-
-	backupList.SortByAscendingTime()
-	// Keep only the latest 'Count' backups
-	if len(backupList) > p.Count {
-		backupList = backupList[len(backupList)-p.Count:]
-	}
-
-	return backupList
 }

@@ -605,12 +605,16 @@ in the Klio WAL Storage area
 
 
 ### TierRetentionPolicy {#klio-wal-v1-TierRetentionPolicy}
-
+TierRetentionPolicy decides which of a cluster's complete backups one tier
+keeps. At most one of latest and recovery_window_days may be non-zero; when
+both are zero, retention is disabled and every backup is kept. The server
+rejects any other combination with InvalidArgument.
 
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| latest | [int32](#scalar-value-types) |  |  |
+| latest | [int32](#scalar-value-types) |  | latest keeps the N most recently completed backups and deletes the rest. Negative values are rejected. |
+| recovery_window_days | [int32](#scalar-value-types) |  | recovery_window_days keeps the backups needed to recover to any point in time within the last N days: every backup completed within the window, plus the newest one completed before it. Zero means unset; negative values are rejected. |
 
 
 
