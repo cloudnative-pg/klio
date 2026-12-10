@@ -32,12 +32,15 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
+	natsserver "github.com/nats-io/nats-server/v2/server"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/credentials"
 
+	"github.com/cloudnative-pg/klio/core/internal/opentelemetry"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -166,6 +169,42 @@ func serverHandshake(
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+func TestStartClosesNATSConnectionOnBindFailure(t *testing.T) {
+	dir := t.TempDir()
+	tlsConfiguration := &config.TLSConfig{
+		TLSCert:          filepath.Join(dir, "tls.crt"),
+		TLSKey:           filepath.Join(dir, "tls.key"),
+		ClientCACertFile: filepath.Join(dir, "client-ca.crt"),
+	}
+	ca, _ := issue(t, nil, 0)
+	writeServerIdentity(t, tlsConfiguration, ca)
+	writeCertificate(t, tlsConfiguration.ClientCACertFile, ca.cert)
+
+	broker, err := natsserver.NewServer(&natsserver.Options{
+		Host:      "127.0.0.1",
+		Port:      -1,
+		JetStream: true,
+		StoreDir:  t.TempDir(),
+	})
+	require.NoError(t, err)
+	go broker.Start()
+	t.Cleanup(broker.Shutdown)
+	require.True(t, broker.ReadyForConnections(4*time.Second))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var lc net.ListenConfig
+	listener, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+
+	err = Start(ctx, nil, &config.WalServerConfig{ListenAddress: listener.Addr().String()},
+		tlsConfiguration, broker.ClientURL(), opentelemetry.Tier1)
+	require.ErrorIs(t, err, syscall.EADDRINUSE)
+	require.Eventually(t, func() bool { return broker.NumClients() == 0 }, time.Second, 10*time.Millisecond,
+		"the WAL server's NATS client should disconnect after a bind failure")
 }
 
 func TestReloadingTLSConfigFollowsRotation(t *testing.T) {

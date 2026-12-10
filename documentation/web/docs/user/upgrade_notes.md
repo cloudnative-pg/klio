@@ -27,6 +27,17 @@ The server also deletes the `klio-latest-uploaded-wal-per-cluster-stream`
 queue stream on startup, as nothing uses it anymore, so
 `klio.server.queue.messages` and `klio.server.queue.bytes` stop reporting it.
 
+### Upgrade the Server image with the operator
+
+The operator now adds a startup probe to the Klio server container. The probe
+runs `klio server healthcheck`, a command that images older than 0.1.0 do not
+have. With an older image, the probe never succeeds, and Kubernetes restarts
+the server container every 3 minutes.
+
+Set `spec.image` of each `Server` to the 0.1.0 Klio image when you upgrade
+the operator. Upgrading the operator also restarts every Klio server once,
+because the probe changes the server `StatefulSet`.
+
 ## 0.0.20 to 0.0.21
 
 Version 0.0.21 introduces several breaking changes to the `Server` and

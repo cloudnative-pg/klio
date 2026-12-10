@@ -417,6 +417,44 @@ See [Reserving Nodes for Klio
 Workloads](concepts/architectures.md#reserving-nodes-for-klio-workloads)
 for details on node tainting.
 
+### Startup Probe
+
+The `server` container has a startup probe that runs
+`klio server healthcheck`. The probe succeeds once the server has initialized
+its repositories and every endpoint accepts connections, so the Pod becomes
+Ready only then. The default probe is:
+
+```yaml
+startupProbe:
+  exec:
+    command:
+      - /usr/bin/klio
+      - server
+      - healthcheck
+      # Set from the tiers configured in the Server spec
+      - --tier1=true
+      - --tier2=false
+  periodSeconds: 2
+  timeoutSeconds: 5
+  # 3 minutes for the repository initialization
+  failureThreshold: 90
+```
+
+You can override any of these fields through the `template` field. For
+example, if the repository initialization takes longer, as with a slow object
+store, raise the `failureThreshold`:
+
+```yaml
+spec:
+  template:
+    spec:
+      containers:
+        - name: server
+          startupProbe:
+            # 20 minutes, with the default 2 second period
+            failureThreshold: 600
+```
+
 ### Monitoring
 
 Refer to the [OpenTelemetry](./opentelemetry.md#klio-server)
