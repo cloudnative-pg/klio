@@ -143,7 +143,7 @@ func newBackupFeature(
 	certificate := certificates.GetCertificateObject("test", namespace, []string{klioServerName}, caIssuer)
 
 	cnpgCluster := cnpg.GetCnpgClusterObject("test-cluster", namespace, instances, "klio-plugin-configuration",
-		cnpg.ClusterTemplateOptions{StorageClass: testCfg.StorageClass})
+		clusterTemplateOptions())
 
 	userCertificate := certificates.GetUserCertificateObject("klio-user", namespace, "klio-user@test-cluster", caIssuer)
 	klioPluginConfiguration := klio.GetPluginConfigurationObject(

@@ -390,7 +390,7 @@ func buildTier2ScenarioResources(namespace string, instances int) *tier2Scenario
 	// Source CNPG cluster
 	cnpgCluster := cnpg.GetCnpgClusterObject(
 		tier2SourceClusterName, namespace, instances, tier2SourcePluginConfigName,
-		cnpg.ClusterTemplateOptions{StorageClass: testCfg.StorageClass})
+		clusterTemplateOptions())
 
 	// Plugin configuration for source cluster (with tier2 backup enabled)
 	klioPluginConfigurationSource := klio.GetPluginConfigurationObject(

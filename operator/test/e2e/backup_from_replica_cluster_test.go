@@ -92,7 +92,7 @@ func BackupFromReplicaCluster(namespace string) *ReplicaClusterBackupFeature {
 
 	sourceCluster := cnpg.GetCnpgClusterObject(sourceClusterName, namespace, 1,
 		"klio-plugin-configuration",
-		cnpg.ClusterTemplateOptions{StorageClass: testCfg.StorageClass})
+		clusterTemplateOptions())
 	// Switch WAL frequently so the segments required by a backup are archived
 	// promptly, and keep enough WAL around for the replica streamer to resume
 	// from an older position.

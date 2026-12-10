@@ -50,6 +50,34 @@ This script will:
 - Load the CloudNativePG operator images
 - Deploy the CloudNativePG operator to the cluster
 
+### Choosing the CloudNativePG and PostgreSQL versions
+
+By default the script builds the CloudNativePG operator from the checked
+out branch (`main` after a fresh clone). To test against a published
+operator instead, set `OPERATOR` to a release or a branch and skip
+`load`, which only applies to a local build:
+
+```bash
+# A release
+OPERATOR=1.28.1 hack/setup-cluster.sh create deploy
+# The latest snapshot of a branch
+OPERATOR=release-1.28 hack/setup-cluster.sh create deploy
+```
+
+The tests leave `imageName` unset on their CloudNativePG Clusters, so
+PostgreSQL defaults to the image of the installed operator. To use a
+different PostgreSQL image, set `POSTGRES_IMG` when running the tests, or
+`postgresImage` in the [test configuration](#test-configuration):
+
+```bash
+POSTGRES_IMG=ghcr.io/cloudnative-pg/postgresql:17-minimal-trixie \
+  task integration:e2e
+```
+
+The tests are built against the CloudNativePG API version in
+`operator/go.mod` and need an operator with CNPG-I plugin support, so
+old operator releases are not expected to work.
+
 ## Test Environment Setup
 
 The E2E tests require a specific environment setup that includes:
@@ -231,6 +259,11 @@ operatorAppLabel: "app.kubernetes.io/name=klio"
 # Subscription (which OLM propagates to the Deployment) rather than the
 # Deployment, which OLM reverts. Leave empty for the Helm/Kind install.
 operatorSubscription: ""
+
+# PostgreSQL image used by every CNPG Cluster in the tests. Empty by
+# default: the installed CloudNativePG operator's default image is used.
+# The POSTGRES_IMG environment variable overrides this value.
+postgresImage: ""
 ```
 
 To use a custom configuration, either edit `e2e-config.yaml` directly
@@ -241,8 +274,9 @@ file:
 E2E_CONFIG_FILE=/path/to/my-config.yaml go test -v ./...
 ```
 
-Configuration is resolved in two layers: built-in defaults, then the
-config file. Pointing `E2E_CONFIG_FILE` at a personal file outside the
+Configuration is resolved in layers: built-in defaults, then the
+config file, then the `POSTGRES_IMG` environment variable (for
+`postgresImage` only). Pointing `E2E_CONFIG_FILE` at a personal file outside the
 repository is the recommended way to keep local overrides (including
 credentials) out of version control.
 
@@ -358,6 +392,8 @@ tasks execution:
   for the Kind path)
 - `E2E_CONFIG_FILE` - Path to a custom test configuration file
   (default: `operator/test/e2e/e2e-config.yaml`)
+- `POSTGRES_IMG` - PostgreSQL image for the tests' CNPG Clusters
+  (default: the installed CloudNativePG operator's default image)
 
 ## Writing New Tests
 
@@ -381,6 +417,10 @@ The E2E tests are automatically run in CI when:
 - Changes are made to operator components
 
 The CI environment automatically handles cluster setup and cleanup.
+Runs use CloudNativePG `main` and its default PostgreSQL image. A manual
+run (`workflow_dispatch`) of the CI workflow can override both with the
+`cnpg-version` and `postgres-image` inputs, which accept the same values
+as `OPERATOR` and `POSTGRES_IMG`.
 After the run, cluster logs are uploaded as a workflow artifact named
 `e2e_cluster_logs` and can be downloaded from the GitHub Actions run
 page regardless of whether the tests passed or failed.
