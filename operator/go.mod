@@ -7,7 +7,7 @@ require (
 	github.com/cert-manager/cert-manager v1.21.3
 	github.com/cloudnative-pg/api v1.31.0
 	github.com/cloudnative-pg/cloudnative-pg v1.31.0
-	github.com/cloudnative-pg/cloudnative-pg/tests v0.0.0-20261210132604-850068739330
+	github.com/cloudnative-pg/cloudnative-pg/tests v0.0.0-20261210163308-8c5bcf5df701
 	github.com/cloudnative-pg/cnpg-i v0.6.0
 	github.com/cloudnative-pg/cnpg-i-machinery v0.4.2
 	github.com/cloudnative-pg/machinery v0.7.1
