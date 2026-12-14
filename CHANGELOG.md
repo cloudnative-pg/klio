@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/cloudnative-pg/klio/compare/v0.1.0...v0.1.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **ci:** Make release publish work with Task 3.55 and Helm 4.3.3 ([#833](https://github.com/cloudnative-pg/klio/issues/833)) ([@fcanovai](https://github.com/fcanovai)) ([dc9e57b](https://github.com/cloudnative-pg/klio/commit/dc9e57b0bf95f9c02616d6ed185a947252d58bc3))
+
 ## [0.1.0](https://github.com/cloudnative-pg/klio/compare/v0.0.21...v0.1.0) (2026-12-14)
 
 
