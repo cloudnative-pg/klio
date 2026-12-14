@@ -245,7 +245,7 @@ spec:
   mode: read-only
 
   # Container image for the Klio server
-  image: ghcr.io/cloudnative-pg/klio:v0.1.0
+  image: ghcr.io/cloudnative-pg/klio:v0.1.1
   imagePullPolicy: IfNotPresent
 
   # TLS identity presented to clients. Both files come from a

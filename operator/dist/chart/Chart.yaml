@@ -10,8 +10,8 @@ keywords:
   - backup
   - CloudNativePG
 type: application
-version: 0.1.0
-appVersion: 0.1.0
+version: 0.1.1
+appVersion: 0.1.1
 home: https://cloudnative-pg.io/klio/
 sources:
   - https://github.com/cloudnative-pg/klio

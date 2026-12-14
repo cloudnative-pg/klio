@@ -1,0 +1,175 @@
+---
+sidebar_position: 1
+---
+
+# Developers guide
+
+## Development environment prerequisites
+
+* [Dagger](https://dagger.io/)
+* [Task](https://taskfile.dev/)
+* [kind](https://kind.sigs.k8s.io/), `kubectl` and Docker
+* A checkout of the
+  [CloudNativePG](https://github.com/cloudnative-pg/cloudnative-pg)
+  repository, for its `hack/setup-cluster.sh` script
+
+## How to test Klio in a kind cluster during development
+
+To test changes as soon as they are implemented, build the binaries and
+the images and deploy them, with the Klio operator and its resources, in a
+reusable kind cluster.
+
+1. Create a kind cluster using the `hack/setup-cluster.sh` script from the
+   CNPG repository.
+2. Build and deploy the Klio images and the operator:
+
+   ```sh
+   KIND_CLUSTER_NAME=$(kind get clusters) task integration:deploy-to-kind
+   ```
+
+3. Once the operator is in `Ready` state, deploy the resources:
+
+   * Klio server:
+     `kubectl apply -f operator/config/samples/klio_v1alpha1_server.yaml`
+   * CNPG Cluster with the Klio plugin and the related PluginConfiguration:
+     `kubectl apply -f operator/config/samples/cluster-example-plugin.yaml`
+
+   The PluginConfiguration name must be equal to the value of the
+   `pluginConfigurationRef` parameter, set inside the Cluster manifest
+   `.spec.plugins` section.
+
+   ```yaml
+   plugins:
+     - name: klio.cnpg.io
+       enabled: true
+       parameters:
+         pluginConfigurationRef: client-config-example-plugin
+   ```
+
+Repeat step 2 to deploy the new changes applied to the code, and reset the
+operator. Then roll out the new binary in both server and cluster pods:
+
+1. Delete the Klio Server pod: `kubectl delete pod server-sample-klio-0`
+2. Delete the Cluster's pods:
+   `kubectl delete pod -l cnpg.io/cluster=cluster-example`
+3. Delete the PluginConfiguration:
+   `kubectl delete pluginconfiguration client-config-example-plugin`
+
+### How to get performance profiles with pprof
+
+1. Enable the pprof endpoint of the server:
+   `kubectl annotate server server-sample klio.cnpg.io/pprof=true`
+2. Open a port forward connection to port 6060:
+   `kubectl port-forward pod/server-sample-klio-0 6060`
+3. Run the pprof tool, e.g.:
+   `go tool pprof -http=:9999 http://localhost:6060/debug/pprof/profile\?seconds=30`
+
+## How to update the Kopia binary
+
+The core image ships a `kopia` binary built from the `klio` branch of the
+[`cloudnative-pg/kopia`](https://github.com/cloudnative-pg/kopia) fork.
+The exact commit is pinned by `KOPIA_SHA` in `core/Dockerfile`, and
+Renovate opens a pull request when the branch moves.
+
+To test another commit, change `KOPIA_SHA` in `core/Dockerfile` and
+rebuild the images.
+
+## How to recreate the GRPC stub and skeleton
+
+```sh
+task core:protoc-gen-go-grpc
+```
+
+## How to setup manually a Klio server
+
+Given the following configuration file in `/home/klio/.klio.yaml`:
+
+```yaml
+queue_directory: /home/klio/klio_data/queue
+tier1:
+  encryption_key_file: /home/klio/encryption-key.age
+  identity_file: /home/klio/identity.txt
+  base:
+    repository: /home/klio/klio_data/base
+    cache: /home/klio/klio_data/base
+    listen_address: 0.0.0.0:12000
+  wal:
+    listen_address: 0.0.0.0:12001
+    path: /home/klio/klio_data/wals
+tls:
+  client_ca_cert: /home/klio/ca-cert.pem
+  cert: /home/klio/server.crt
+  key: /home/klio/server.key
+```
+
+Create the Age-encrypted encryption key and the certificates:
+
+```sh
+age-keygen -o identity.txt
+openssl rand -hex 32 | age -e -i identity.txt -o encryption-key.age
+
+openssl genrsa -out ca-key.pem 2048
+
+openssl req -new -key ca-key.pem -out ca-csr.pem -subj "/CN=KlioClientsCA"
+
+openssl x509 -req -in ca-csr.pem -signkey ca-key.pem -out ca-cert.pem -days 365 -extfile <(printf "basicConstraints=CA:TRUE,pathlen:0\nkeyUsage=critical,cRLSign,keyCertSign")
+
+openssl req -x509 -newkey rsa:4096 -sha256 -days 3650 \
+  -nodes -keyout server.key -out server.crt -subj "/CN=klio-server" \
+  -addext "subjectAltName=DNS:klio-server,IP:127.0.0.1"
+```
+
+The Klio server hosts both the WAL streaming server and the base backup
+server in a single process. It initializes the repository on its first
+start. Start it with:
+
+```sh
+~/klio server start
+```
+
+## How to setup manually a Klio client
+
+Given the following configuration file in `/var/lib/postgresql/.klio.yaml`:
+
+```yaml
+client:
+  cluster_name: pg-dev-1
+  wal:
+    server_cert_path: /home/klio/server.crt
+    client_cert_path: /home/klio/client-cert.pem
+    client_key_path: /home/klio/client-key.pem
+    address: klio-server:12001
+
+  base:
+    url: https://klio-server:12000
+    server_cert_path: /home/klio/server.crt
+    client_cert_path: /home/klio/client-cert.pem
+    client_key_path: /home/klio/client-key.pem
+
+source:
+  dsn: "user=postgres replication=yes"
+  standard_dsn: "dbname=postgres"
+  slot: klio
+```
+
+The client certificates can be created with:
+
+```sh
+openssl genrsa -out client-key.pem 2048
+
+openssl req -new -key client-key.pem -out client-csr.pem -subj "/CN=klio@cluster-example"
+
+cat <<EOF > client-ext.cnf
+[ req ]
+distinguished_name = req_distinguished_name
+
+[ req_distinguished_name ]
+CN = klio@cluster-example
+
+[ usr_cert ]
+keyUsage = critical, digitalSignature
+extendedKeyUsage = clientAuth
+EOF
+
+openssl x509 -req -in client-csr.pem -CA ca-cert.pem -CAkey ca-key.pem -CAcreateserial -out client-cert.pem -days 365 -extfile client-ext.cnf -extensions usr_cert
+```
