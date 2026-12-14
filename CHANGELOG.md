@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/cloudnative-pg/klio/compare/v0.1.1...v0.1.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** Update module github.com/klauspost/compress to v1.21.0 ([@renovate](https://github.com/renovate)[bot]) ([f897a79](https://github.com/cloudnative-pg/klio/commit/f897a794ec24acc2e51ea7f8a985e3d78a583b1d))
+* **olm:** Set the correct PRODUCT_NAME ([#839](https://github.com/cloudnative-pg/klio/issues/839)) (@GabriFedi97) ([98a9b98](https://github.com/cloudnative-pg/klio/commit/98a9b982e897d6dc06e0052ed62dd39e09ea4ff6)), refs [#838](https://github.com/cloudnative-pg/klio/issues/838)
+
 ## [0.1.1](https://github.com/cloudnative-pg/klio/compare/v0.1.0...v0.1.1) (2026-12-14)
 
 
