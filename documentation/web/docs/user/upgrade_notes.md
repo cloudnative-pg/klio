@@ -11,21 +11,49 @@ see the [Helm chart page](helm_chart.mdx#upgrades).
 
 ## 0.0.21 to 0.1.0
 
-### Tier 1 keeps WAL files not yet on Tier 2
+### Tier 1 now keeps WAL files that have not reached Tier 2
 
-When Tier 2 is enabled, Tier 1 WAL retention now keeps every WAL file that has
-not reached Tier 2, including those whose relay task is in the dead-letter
-queue. In 0.0.21, a WAL file was removed from Tier 1 as soon as no backup
-needed it, even when it had not reached Tier 2 yet.
+If you use Tier 2, Klio copies each WAL file from Tier 1 to Tier 2 in the
+background. If that copy keeps failing, the task moves to the dead-letter
+queue.
 
-After upgrading, run `klio admin queue wal list-failed`. A cluster with failed
-WAL tasks keeps its Tier 1 WAL files from the oldest failed one on, so retry
-those tasks with `klio admin queue wal retry`, or discard the ones that cannot
-succeed with `klio admin queue wal discard`.
+In 0.0.21, Tier 1 deleted a WAL file as soon as no backup needed it, even if
+the copy to Tier 2 had not succeeded. That WAL file could be lost from Tier 2.
 
-The server also deletes the `klio-latest-uploaded-wal-per-cluster-stream`
-queue stream on startup, as nothing uses it anymore, so
-`klio.server.queue.messages` and `klio.server.queue.bytes` stop reporting it.
+From 0.1.0, Tier 1 keeps every WAL file that has not reached Tier 2, including
+files whose copy task has failed. If a cluster has failed WAL tasks, Tier 1
+keeps its WAL files from the oldest failed one onward. Tier 1 disk usage for
+that cluster grows until you deal with the failures.
+
+After upgrading, check for failed WAL tasks:
+
+```bash
+klio admin queue wal list-failed
+```
+
+For each failed task, do one of the following:
+
+- Retry it, if the cause is fixed (for example, Tier 2 was unreachable):
+
+  ```bash
+  klio admin queue wal retry
+  ```
+
+- Discard it, if it cannot succeed. Tier 1 can then remove the WAL files that
+  task was holding back:
+
+  ```bash
+  klio admin queue wal discard
+  ```
+
+Discarding means those WAL files will not reach Tier 2.
+
+### Removed queue stream
+
+The server no longer uses the `klio-latest-uploaded-wal-per-cluster-stream`
+queue stream and deletes it on startup. The `klio.server.queue.messages` and
+`klio.server.queue.bytes` metrics stop reporting it. Update any dashboard or
+alert that refers to this stream.
 
 ## 0.0.20 to 0.0.21
 
