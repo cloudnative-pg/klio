@@ -1091,7 +1091,7 @@ tasks:
       pull request adding it to the OperatorHub community-operators
       repository, through a branch pushed to the cloudnative-pg fork.
     vars:
-      PRODUCT_NAME: klio
+      PRODUCT_NAME: klio-operator
       VERSION: '{{ trimPrefix "v" .GITHUB_REF_NAME }}'
       COMMUNITY_OPERATORS_PATH: community-operators
     requires:
