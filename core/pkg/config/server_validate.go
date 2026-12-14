@@ -90,7 +90,7 @@ func (c *Tier1Config) Validate() error {
 func (c *Tier2Config) Validate() error {
 	var errs error
 
-	if c.S3.Enabled {
+	if c.IsConfigured() {
 		if c.EncryptionKeyFile == "" {
 			errs = errors.Join(errs, errors.New("invalid tier2 config: encryption_key_file is empty"))
 		}
@@ -219,7 +219,7 @@ func (c *ServerConfig) RequireTier2() error {
 		errs = errors.Join(errs, err)
 	}
 
-	if !c.Tier2.S3.Enabled {
+	if !c.Tier2.IsConfigured() {
 		errs = errors.Join(errs, ErrMissingTier2Configuration)
 	}
 
