@@ -19,13 +19,15 @@ SPDX-License-Identifier: Apache-2.0
 
 // Package testconfig loads e2e test configuration from a YAML file.
 //
-// Configuration is resolved in two layers, each overriding the previous:
+// Configuration is resolved in layers, each overriding the previous:
 //  1. Built-in defaults (always applied first)
 //  2. YAML config file (default: e2e-config.yaml, override via E2E_CONFIG_FILE)
+//  3. POSTGRES_IMG environment variable, for postgresImage only
 package testconfig
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 
 	cnpgv1 "github.com/cloudnative-pg/api/pkg/api/v1"
@@ -51,6 +53,7 @@ const (
 const (
 	defaultConfigFile = "e2e-config.yaml"
 	envConfigFile     = "E2E_CONFIG_FILE"
+	envPostgresImage  = "POSTGRES_IMG"
 )
 
 // Config holds the e2e test configuration.
@@ -82,6 +85,12 @@ type Config struct {
 	// Deployment directly, which OLM reverts. Leave empty for the Helm/Kind
 	// install, where the Deployment is patched directly.
 	OperatorSubscription string `mapstructure:"operatorSubscription"`
+
+	// PostgresImage is the PostgreSQL image set as imageName on every CNPG
+	// Cluster the tests create. Leave empty to use the default image of the
+	// installed CloudNativePG operator. The POSTGRES_IMG environment variable,
+	// when set, overrides the value from the config file.
+	PostgresImage string `mapstructure:"postgresImage"`
 }
 
 // Load reads the e2e test configuration. It applies built-in defaults first,
@@ -95,16 +104,20 @@ func Load() (*Config, error) {
 	v.SetDefault("operatorNamespace", defaultOperatorNamespace)
 	v.SetDefault("operatorAppLabel", defaultOperatorAppLabel)
 
+	if err := v.BindEnv("postgresImage", envPostgresImage); err != nil {
+		return nil, err
+	}
+
 	path := os.Getenv(envConfigFile)
 	if path == "" {
 		path = defaultConfigFile
 	}
 	v.SetConfigFile(path)
 
-	if err := v.ReadInConfig(); err != nil {
-		if err, ok := errors.AsType[viper.ConfigFileNotFoundError](err); !ok {
-			return nil, err
-		}
+	// SetConfigFile makes viper report a missing file as an fs.PathError,
+	// not a ConfigFileNotFoundError.
+	if err := v.ReadInConfig(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
 	}
 
 	var cfg Config

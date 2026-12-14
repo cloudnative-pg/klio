@@ -53,7 +53,7 @@ func NewRecoveryFeatureConfig(
 
 	cnpgCluster := cnpg.GetCnpgClusterObject(cnpgSourceClusterName, namespace, instances,
 		"klio-plugin-configuration",
-		cnpg.ClusterTemplateOptions{StorageClass: testCfg.StorageClass})
+		clusterTemplateOptions())
 
 	userCertificate := certificates.GetUserCertificateObject("klio-user", namespace,
 		"klio-user@"+cnpgSourceClusterName, caIssuer)

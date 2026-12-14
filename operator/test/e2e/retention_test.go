@@ -271,7 +271,7 @@ func newRetentionScenario(
 	// (no standby archiving of its own).
 	cnpgCluster := cnpg.GetCnpgClusterObject(
 		cnpgClusterName, namespace, 1, pluginConfigurationName,
-		cnpg.ClusterTemplateOptions{StorageClass: testCfg.StorageClass})
+		clusterTemplateOptions())
 
 	klioPluginConfig := klio.GetPluginConfigurationObject(
 		pluginConfigurationName,

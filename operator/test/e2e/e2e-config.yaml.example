@@ -27,3 +27,8 @@ operatorAppLabel: "app.kubernetes.io/name=klio"
 # environment patch the Subscription (which OLM propagates to the Deployment)
 # instead of the Deployment, which OLM reverts. Leave empty for Helm/Kind.
 operatorSubscription: ""
+
+# PostgreSQL image used by every CNPG Cluster in the tests. Leave empty to use
+# the default image of the installed CloudNativePG operator. The POSTGRES_IMG
+# environment variable overrides this value.
+postgresImage: ""

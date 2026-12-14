@@ -8,6 +8,14 @@ on:
         description: "Run the OpenShift e2e tests"
         type: boolean
         default: false
+      cnpg-version:
+        description: "CloudNativePG operator for the Kind e2e tests: a release (e.g. 1.28.1) or a branch (e.g. release-1.28). Empty builds main from source"
+        type: string
+        default: ""
+      postgres-image:
+        description: "PostgreSQL image for the Kind e2e tests. Empty uses the CloudNativePG default"
+        type: string
+        default: ""
   push:
     branches:
       - main
@@ -277,7 +285,13 @@ jobs:
     name: Integration Tests
     needs:
       - change-triage
-    if: needs.change-triage.outputs.core-changed == 'true' || needs.change-triage.outputs.operator-changed == 'true'
+    # A manual run that picks a CloudNativePG or PostgreSQL version asks for
+    # these tests, whatever files the triggering commit changed.
+    if: >-
+      needs.change-triage.outputs.core-changed == 'true' ||
+      needs.change-triage.outputs.operator-changed == 'true' ||
+      (github.event_name == 'workflow_dispatch' &&
+      (inputs.cnpg-version != '' || inputs.postgres-image != ''))
     runs-on: ${{ vars.CI_RUNNERS || 'ubuntu-latest' }}
     permissions:
       contents: read
@@ -312,8 +326,16 @@ jobs:
       - name: Start Kind cluster
         id: kind-cluster
         working-directory: cloudnativepg
+        env:
+          CNPG_VERSION: ${{ inputs.cnpg-version }}
         run: |
-          hack/setup-cluster.sh create load deploy
+          if [ -n "$CNPG_VERSION" ]; then
+            # "load" builds the operator from source; a released or branch
+            # operator is deployed from its published manifest instead.
+            OPERATOR="$CNPG_VERSION" hack/setup-cluster.sh create deploy
+          else
+            hack/setup-cluster.sh create load deploy
+          fi
           CLUSTERS=$(kind get clusters)
           echo "clusters=$CLUSTERS" >> $GITHUB_OUTPUT
 
@@ -327,6 +349,7 @@ jobs:
         working-directory: klio
         env:
           KIND_CLUSTER_NAME: ${{ steps.kind-cluster.outputs.clusters }}
+          POSTGRES_IMG: ${{ inputs.postgres-image }}
         run: |
           task integration:e2e
 
