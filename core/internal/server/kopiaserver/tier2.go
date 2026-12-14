@@ -25,6 +25,7 @@ import (
 
 	"github.com/cloudnative-pg/klio/core/internal/kopia"
 	"github.com/cloudnative-pg/klio/core/internal/opentelemetry"
+	"github.com/cloudnative-pg/klio/core/internal/tier2"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -57,21 +58,16 @@ func InitializeTier2(ctx context.Context, cfg *config.Tier2Config) error {
 		return err
 	}
 
-	if err := kopia.InitializeS3(ctx, kopia.S3RepoOpts{
-		CommonRepoOpts: kopia.CommonRepoOpts{
-			KopiaBinary:        kopiaBinary,
-			EncryptionPassword: cfg.EncryptionKey,
-			PersistCredentials: false,
-			CacheDirectory:     cacheDir,
-		},
-		BucketName:         cfg.S3.BucketName,
-		Endpoint:           cfg.S3.Endpoint,
-		Region:             cfg.S3.Region,
-		Prefix:             cfg.S3.Prefix,
-		AccessKeyID:        cfg.S3.AccessKeyID,
-		SecretAccessKey:    cfg.S3.SecretAccessKey,
-		SessionToken:       cfg.S3.SessionToken,
-		CustomCABundleFile: cfg.S3.CustomCABundleFile,
+	backend, err := tier2.NewBackend(cfg)
+	if err != nil {
+		return err
+	}
+
+	if err := backend.InitializeKopiaRepository(ctx, kopia.CommonRepoOpts{
+		KopiaBinary:        kopiaBinary,
+		EncryptionPassword: cfg.EncryptionKey,
+		PersistCredentials: false,
+		CacheDirectory:     cacheDir,
 	}); err != nil {
 		return fmt.Errorf("while creating Kopia repository: %w", err)
 	}

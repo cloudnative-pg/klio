@@ -24,6 +24,7 @@ import (
 	"fmt"
 
 	"github.com/cloudnative-pg/klio/core/internal/kopia"
+	"github.com/cloudnative-pg/klio/core/internal/tier2"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -62,22 +63,17 @@ func CreateTier2KopiaConfigFile(ctx context.Context, fileName string, cfg *confi
 		return err
 	}
 
-	if err := kopia.ConnectS3(ctx, fileName, kopia.S3RepoOpts{
-		CommonRepoOpts: kopia.CommonRepoOpts{
-			KopiaBinary:        kopiaBinary,
-			EncryptionPassword: cfg.EncryptionKey,
-			PersistCredentials: true,
-			CacheDirectory:     cacheDir,
-			ReadOnly:           readOnly,
-		},
-		BucketName:         cfg.S3.BucketName,
-		Endpoint:           cfg.S3.Endpoint,
-		Region:             cfg.S3.Region,
-		Prefix:             cfg.S3.Prefix,
-		AccessKeyID:        cfg.S3.AccessKeyID,
-		SecretAccessKey:    cfg.S3.SecretAccessKey,
-		SessionToken:       cfg.S3.SessionToken,
-		CustomCABundleFile: cfg.S3.CustomCABundleFile,
+	backend, err := tier2.NewBackend(cfg)
+	if err != nil {
+		return err
+	}
+
+	if err := backend.ConnectKopiaRepository(ctx, fileName, kopia.CommonRepoOpts{
+		KopiaBinary:        kopiaBinary,
+		EncryptionPassword: cfg.EncryptionKey,
+		PersistCredentials: true,
+		CacheDirectory:     cacheDir,
+		ReadOnly:           readOnly,
 	}); err != nil {
 		return fmt.Errorf("while connecting to Kopia repository: %w", err)
 	}
