@@ -60,3 +60,8 @@ To create a new documentation version:
 ```shell
 $ npm run docusaurus docs:version X.Y.Z
 ```
+
+The version menu in the navigation bar lists only the development docs and
+the latest release, that is the first entry of `versions.json`. Every older
+version is listed on the `/versions` page ("Archived versions" in the menu),
+with no further edit.

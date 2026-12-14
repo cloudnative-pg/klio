@@ -28,8 +28,8 @@ export default function Versions(): ReactElement {
                 {/* version.path has no page of its own; link the main doc. */}
                 <Link
                   to={
-                    version.docs.find((doc) => doc.id === version.mainDocId)
-                      ?.path ?? version.path
+                    version.docs.find((doc) => doc.id === version.mainDocId)!
+                      .path
                   }>
                   {version.label}
                 </Link>
