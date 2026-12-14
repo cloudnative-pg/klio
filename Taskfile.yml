@@ -223,7 +223,7 @@ tasks:
         - GITHUB_REF_NAME
         - GITHUB_TOKEN
     preconditions:
-      - sh: "[[ {{.GITHUB_REF}} =~ 'refs/tags/v.*' ]]"
+      - sh: "[[ {{.GITHUB_REF}} == refs/tags/v* ]]"
         msg: not a tag, failing
     vars:
       # renovate: datasource=github-tags depName=goreleaser/goreleaser versioning=semver
@@ -311,7 +311,7 @@ tasks:
         - GITHUB_REF
         - GITHUB_REF_NAME
     preconditions:
-      - sh: "[[ {{.GITHUB_REF}} =~ 'refs/tags/v.*' ]]"
+      - sh: "[[ {{.GITHUB_REF}} == refs/tags/v* ]]"
         msg: not a tag, failing
     cmds:
       - task: internal:containerize
@@ -636,7 +636,7 @@ tasks:
         - GITHUB_REF
         - GITHUB_REF_NAME
     preconditions:
-      - sh: "[[ {{.GITHUB_REF}} =~ 'refs/tags/v.*' ]]"
+      - sh: "[[ {{.GITHUB_REF}} == refs/tags/v* ]]"
         msg: not a tag, failing
     cmds:
       - task: internal:containerize
@@ -790,7 +790,7 @@ tasks:
         GITHUB_REF= dagger -s call -m github.com/sagikazarmark/daggerverse/helm@${DAGGER_HELM_SHA}
         with-registry-auth --address "ghcr.io/{{ .REGISTRY_OWNER }}" --username "{{ .GITHUB_ACTOR }}" --secret env://GITHUB_TOKEN
         push --pkg dist/chart/klio_chart.tgz
-        --registry "oci://ghcr.io/{{ .REGISTRY_OWNER }}/"
+        --registry "oci://ghcr.io/{{ .REGISTRY_OWNER }}"
     sources:
       - dist/chart/**/*
 
@@ -1047,7 +1047,7 @@ tasks:
         - OPERATOR_IMAGE
         - SIDECAR_IMAGE
     preconditions:
-      - sh: "[[ {{.GITHUB_REF}} =~ 'refs/tags/v.*' ]]"
+      - sh: "[[ {{.GITHUB_REF}} == refs/tags/v* ]]"
         msg: not a tag, failing
       - sh: '[[ "{{ .GIT_TAG_VERSION }}" == "{{ trimPrefix "v" .GITHUB_REF_NAME }}" ]]'
         msg: >-
@@ -1104,7 +1104,7 @@ tasks:
         - OPERATOR_IMAGE
         - SIDECAR_IMAGE
     preconditions:
-      - sh: "[[ {{.GITHUB_REF}} =~ 'refs/tags/v.*' ]]"
+      - sh: "[[ {{.GITHUB_REF}} == refs/tags/v* ]]"
         msg: not a tag, failing
     cmds:
       - defer:
