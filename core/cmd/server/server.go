@@ -343,5 +343,7 @@ func runServer(ctx context.Context, opts serverOpts) error {
 	}
 	klio.Add(&adminServer)
 
+	// Endpoints open from here on. Run any setup the startup probe must
+	// wait for before Serve.
 	return klio.Serve(ctx)
 }

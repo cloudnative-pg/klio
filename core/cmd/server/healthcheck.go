@@ -42,7 +42,8 @@ type endpoint struct {
 
 // healthcheckCmd checks that every endpoint of a running Klio server
 // accepts connections. It is meant to be used as a startup probe:
-// the endpoints open only once the server has finished initializing.
+// the endpoints open only once the server has finished initializing
+// (see the phases in startCmd and the end of runServer).
 //
 //nolint:gochecknoglobals
 var healthcheckCmd = &cobra.Command{

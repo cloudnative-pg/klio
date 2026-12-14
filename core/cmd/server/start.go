@@ -100,7 +100,8 @@ var startCmd = &cobra.Command{
 			adminSocketPath: adminSocketPath,
 		}
 
-		// Phase 1: initialize
+		// Phase 1: initialize. Open no endpoint before this completes: the
+		// startup probe treats an open endpoint as a finished initialization.
 		if err := initializeRepository(cmd.Context(), opts); err != nil {
 			return err
 		}

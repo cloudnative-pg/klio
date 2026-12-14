@@ -20,7 +20,10 @@ SPDX-License-Identifier: Apache-2.0
 package server
 
 import (
+	"net"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cloudnative-pg/klio/core/pkg/config"
@@ -60,4 +63,48 @@ func TestServerEndpoints(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCheckEndpoints(t *testing.T) {
+	var lc net.ListenConfig
+
+	tcpListener, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tcpListener.Close() })
+
+	unixListener, err := lc.Listen(t.Context(), "unix", filepath.Join(t.TempDir(), "admin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = unixListener.Close() })
+
+	closedListener, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := endpoint{network: "tcp", address: closedListener.Addr().String()}
+	_ = closedListener.Close()
+
+	open := []endpoint{
+		{network: "unix", address: unixListener.Addr().String()},
+		{network: "tcp", address: tcpListener.Addr().String()},
+	}
+
+	t.Run("every endpoint open", func(t *testing.T) {
+		if err := checkEndpoints(t.Context(), open); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+
+	t.Run("one endpoint closed", func(t *testing.T) {
+		err := checkEndpoints(t.Context(), slices.Concat(open, []endpoint{closed}))
+		if err == nil {
+			t.Fatal("expected an error for the closed endpoint")
+		}
+		if !strings.Contains(err.Error(), closed.address) {
+			t.Fatalf("error %q does not name the closed endpoint %s", err, closed.address)
+		}
+	})
 }
