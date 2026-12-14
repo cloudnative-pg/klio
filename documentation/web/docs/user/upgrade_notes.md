@@ -9,6 +9,19 @@ This page lists version-specific changes that may require
 manual action when upgrading Klio. For the generic upgrade procedure,
 see the [Helm chart page](helm_chart.mdx#upgrades).
 
+## Upgrading from 0.1.2
+
+### Upgrade the Server image with the operator
+
+The operator now adds a startup probe to the Klio server container. The probe
+runs `klio server healthcheck`, a command that images up to 0.1.2 do not
+have. With an older image, the probe never succeeds, and Kubernetes restarts
+the server container every 3 minutes.
+
+Set `spec.image` of each `Server` to the matching Klio image when you upgrade
+the operator. Upgrading the operator also restarts every Klio server once,
+because the probe changes the server `StatefulSet`.
+
 ## 0.0.21 to 0.1.0
 
 ### Tier 1 now keeps WAL files that have not reached Tier 2
@@ -54,17 +67,6 @@ The server no longer uses the `klio-latest-uploaded-wal-per-cluster-stream`
 queue stream and deletes it on startup. The `klio.server.queue.messages` and
 `klio.server.queue.bytes` metrics stop reporting it. Update any dashboard or
 alert that refers to this stream.
-
-### Upgrade the Server image with the operator
-
-The operator now adds a startup probe to the Klio server container. The probe
-runs `klio server healthcheck`, a command that images older than 0.1.0 do not
-have. With an older image, the probe never succeeds, and Kubernetes restarts
-the server container every 3 minutes.
-
-Set `spec.image` of each `Server` to the 0.1.0 Klio image when you upgrade
-the operator. Upgrading the operator also restarts every Klio server once,
-because the probe changes the server `StatefulSet`.
 
 ## 0.0.20 to 0.0.21
 
