@@ -1,0 +1,214 @@
+---
+sidebar_position: 2
+description: >-
+  Klio's two storage tiers, a local Klio Server for fast recovery and
+  object storage for long-term retention, and the deployment layouts
+  each one supports.
+---
+
+# Architectures & Tiers
+
+Klio employs a multi-tiered architecture designed to balance performance,
+resilience, and cost. This approach separates immediate, high-speed backup and
+recovery operations from long-term archival and disaster recovery (DR) needs.
+The architecture is built around two distinct storage tiers, each serving a
+specific purpose in the data lifecycle.
+
+![Multi-tiered architecture overview](../images/overview-multi-tiers.png)
+
+---
+
+## Tier 1: Primary Storage (The Klio Server)
+
+**Tier 1** is the core operational tier, also referred to as the **Main Tier**
+or **Klio Server**. It's designed for speed and provides immediate access to
+all necessary backup artifacts for most recovery scenarios.
+
+This tier consists of a **Persistent Volume (PV)** in the same Kubernetes
+cluster, deployed by the Klio Server (see
+[Running Klio in Production](../production.md) for the storage to use).
+It can be located in the same namespace as the PostgreSQL cluster
+or in a different one within the same Kubernetes cluster
+(see the ["Tier 1 Architectures" section below](#tier-1-architectures)).
+
+Its purpose is to store the **WAL archive** and the **catalog of physical base
+backups**. Its high-throughput, low-latency nature is optimized for several key
+tasks:
+
+- Receiving a continuous stream of WAL files directly from the PostgreSQL
+  primary.
+- Storing base backups taken from the primary or a standby.
+- Serving as the source for asynchronously replicating data to Tier 2.
+- Managing retention policies for all tiers.
+
+### Tier 1 Architectures
+
+Klio supports several flexible deployment architectures for its Tier 1 storage.
+
+On the physical layer, it is recommended that both compute and, most
+importantly, storage are separate from the PostgreSQL clusters.
+
+:::warning
+Placing Tier 1 on the same nodes and storage as the PostgreSQL clusters
+severely impacts the business continuity objectives of your organization.
+:::
+
+On the logical layer, a **Klio Server** can reside in the same namespace as the
+PostgreSQL cluster(s) it manages or in a separate, dedicated namespace.
+
+When choosing an architecture, it's important to consider
+**security and tenancy**.
+PostgreSQL clusters managed by a single Klio Server share the same master
+encryption key. For this reason, it's recommended to use separate Klio Servers
+for clusters that serve different tenants or have distinct security
+requirements.
+
+#### Clusters and Klio Server in the Same Namespace
+
+The simplest deployment places the Klio Server in the same namespace as the
+PostgreSQL cluster(s).
+
+This can be a **dedicated 1:1 mapping** (one Klio Server per cluster):
+
+![Cluster and Klio server in the same
+namespace](../images/tier1-namespace-single.png)
+
+Or a **shared N:1 mapping** where one server manages all clusters in the
+namespace.
+
+![Multiple clusters share a Klio server in the same
+namespace](../images/tier1-namespace-multi.png)
+
+#### Clusters and Klio Server in Different Namespaces
+
+For greater isolation or centralized management, the Klio Server can be
+deployed in a namespace separate from the PostgreSQL clusters it protects.
+
+The following diagram shows a PostgreSQL cluster being backed up by a Klio
+Server in another namespace:
+
+![Cluster and Klio server in a different
+namespace](../images/tier1-shared-single.png)
+
+This model also allows a central Klio Server to manage clusters that reside in
+different namespaces, as shown below:
+
+![Multiple clusters in different namespaces share a Klio
+server](../images/tier1-shared-multi.png)
+
+### Reserving Nodes for Klio Workloads
+
+For dedicated performance and resource isolation, you can reserve specific
+worker nodes for Klio pods using Kubernetes taints and tolerations.
+
+1. **Taint the Node**: Apply a taint to the desired node. This prevents most
+    pods from being scheduled on it.
+
+    ```sh
+    kubectl taint node <NODE-NAME> node-role.kubernetes.io/klio=:NoSchedule
+    ```
+
+1. **Add Toleration to Klio Server**: Add the corresponding toleration to your
+    Klio `Server` resource, adding it to `.spec.template`.
+    This allows the Klio Server to be scheduled on the tainted node.
+
+    ```yaml
+    # In your Server resource definition
+    spec:
+      template:
+        spec:
+          containers: []
+          tolerations:
+          - key: "node-role.kubernetes.io/klio"
+            operator: "Exists"
+            effect: "NoSchedule"
+    ```
+
+---
+
+## Tier 2: Secondary Storage (Object Storage)
+
+**Tier 2** provides durable, long-term storage for robust disaster recovery
+(DR) strategies. It's physically and logically separate from the primary
+Kubernetes cluster and typically consists of an external object storage system,
+such as Amazon S3, Google Cloud Storage, or Azure Blob Storage.
+Klio supports Amazon S3 and S3-compatible storage providers.
+Storing backups off-site ensures **geographical redundancy**, protecting data
+against a full cluster or site failure.
+
+Klio asynchronously relays both base backups and WAL files from Tier 1 to
+Tier 2. This decoupling ensures that primary backup and recovery operations in
+Tier 1 are not directly affected by the latency or availability of the remote
+object storage.
+
+Additionally, Tier 2 can serve as a read-only fallback source. In a distributed
+CloudNativePG topology, this allows a Klio server at a secondary site to use
+the shared Tier 2 storage to bootstrap a new cluster, enhancing DR
+capabilities.
+
+### Protecting backups pending migration to Tier 2
+
+When a cluster's `PluginConfiguration` sets `tier2.retention`, Klio's
+retention sweep does not delete a Tier 1 backup of that cluster that Tier 2
+is still waiting for.
+The sweep checks Tier 2's current
+backup list at evaluation time before deleting anything from Tier 1, so a
+backup that Tier 2 is still waiting for is left alone regardless of what
+the retention policy would otherwise decide.
+A backup counts as present on Tier 2 only once all of its snapshots are
+there.
+
+Klio migrates only the backups that Tier 2 retention keeps. A backup that
+Tier 2 retention would delete on arrival, because enough newer backups are
+on Tier 2 or waiting to be migrated, is never migrated, and the sweep deletes
+it from Tier 1 without waiting. A backup already partly on Tier 2 stays on
+Tier 1 until the next migration completes it.
+
+A newer backup that completes while an older one is waiting to be migrated
+can move Tier 2 retention past the older one: Klio then skips it. If the
+migration of the older backup had already started, the backup can remain
+[incomplete](../backup_and_restore.md#incomplete-backups) on Tier 2.
+
+:::warning
+Without a `tier2.retention` block, Tier 1 retention does not check Tier 2:
+a backup out of Tier 1 retention is deleted even if its migration has not
+completed. Set `tier2.retention` on every cluster that backs up to Tier 2.
+:::
+
+### Protecting WAL files pending relay to Tier 2
+
+When Tier 2 is enabled, the retention sweep also keeps every Tier 1 WAL file
+that has not reached Tier 2 yet, even when no remaining backup needs it. This
+includes WAL files waiting in the relay queue, being retried, or in the
+dead-letter queue, so a Tier 2 outage delays the Tier 1 WAL cleanup until the
+relay catches up. See [Managing the Work Queue](../managing_queue.md).
+
+### Restoring from Tier 2
+
+Tier 2 is only used as a restore source, for both base backups and WAL files,
+when `enableRecovery` is set to `true`. Enabling Tier 2 for backup alone
+(`enableBackup: true`) does not opt a cluster into restoring from Tier 2.
+
+When `enableRecovery` is `true`, a backup requested for restore is first
+looked up in Tier 1. If it is not found in Tier 1, Klio automatically checks
+Tier 2. This fallback mechanism ensures that backups that have been migrated
+to Tier 2 are still accessible for restore operations.
+
+When Tier 2 recovery is enabled and a backup exists in both tiers, Tier 1
+takes precedence as restore from it will be faster.
+
+### Read-Only Server Mode
+
+The Klio server supports **read-only mode** (`mode: read-only`), which serves
+backups and WAL files from Tier 2 object storage without accepting write
+operations. This mode is designed for disaster recovery scenarios where you
+need restore capabilities without the cost of local storage or the risk of
+accepting new backups.
+
+Read-only servers are particularly useful for CloudNativePG
+[Replica Clusters](https://cloudnative-pg.io/docs/current/replica_cluster/) in
+secondary regions or datacenters. Multiple read-only servers can restore from
+a single S3 bucket populated by one primary server.
+
+See [Read-Only Mode](../klio_server.md#read-only-mode) for configuration
+and restrictions.
