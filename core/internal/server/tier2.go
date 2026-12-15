@@ -41,6 +41,7 @@ import (
 // Tier2WALServer manages the tier 2 WAL server component.
 type Tier2WALServer struct {
 	Config   *config.ServerConfig
+	Backend  tier2.Backend
 	QueueURL string
 }
 
@@ -50,7 +51,7 @@ func (s *Tier2WALServer) Serve(ctx context.Context) error {
 	ctx = log.IntoContext(ctx, contextLogger)
 
 	// Connects to the Klio repository
-	tier2WALFS, err := tier2.ConnectWAL(ctx, &s.Config.Tier2)
+	tier2WALFS, err := tier2.ConnectWAL(ctx, s.Backend)
 	if err != nil {
 		return fmt.Errorf("error while connecting to tier2: %w", err)
 	}
@@ -121,6 +122,7 @@ func (s *Tier2KopiaServer) String() string {
 // Tier2WALConsumer manages the tier 2 WAL consumer that processes WAL tasks from the queue.
 type Tier2WALConsumer struct {
 	Config   *config.ServerConfig
+	Backend  tier2.Backend
 	QueueURL string
 }
 
@@ -140,7 +142,7 @@ func (s *Tier2WALConsumer) Serve(ctx context.Context) error {
 	}
 
 	// Connect to the Klio repository in Tier 2
-	tier2WALFS, err := tier2.ConnectWAL(ctx, &s.Config.Tier2)
+	tier2WALFS, err := tier2.ConnectWAL(ctx, s.Backend)
 	if err != nil {
 		return fmt.Errorf("error while connecting to tier2: %w", err)
 	}

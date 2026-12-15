@@ -21,10 +21,49 @@ package tier2
 
 import (
 	"context"
+	"slices"
 	"testing"
 
+	"github.com/spf13/afero"
+
+	"github.com/cloudnative-pg/klio/core/internal/kopia"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
+
+// fakeBackend records the directories it is asked to connect to.
+type fakeBackend struct {
+	directories []string
+}
+
+func (f *fakeBackend) InitializeKopiaRepository(context.Context, kopia.CommonRepoOpts) error {
+	return nil
+}
+
+func (f *fakeBackend) ConnectKopiaRepository(context.Context, string, kopia.CommonRepoOpts) error {
+	return nil
+}
+
+func (f *fakeBackend) Connect(_ context.Context, directory string) (afero.Fs, error) {
+	f.directories = append(f.directories, directory)
+	return afero.NewMemMapFs(), nil
+}
+
+func TestConnectUsesGivenBackend(t *testing.T) {
+	ctx := context.Background()
+	backend := &fakeBackend{}
+
+	if _, err := ConnectBase(ctx, backend); err != nil {
+		t.Fatalf("ConnectBase() error = %v, want nil", err)
+	}
+	if _, err := ConnectWAL(ctx, backend); err != nil {
+		t.Fatalf("ConnectWAL() error = %v, want nil", err)
+	}
+
+	want := []string{baseDirectory, walDirectory}
+	if !slices.Equal(backend.directories, want) {
+		t.Errorf("connected directories = %v, want %v", backend.directories, want)
+	}
+}
 
 func TestConnectBase(t *testing.T) {
 	tests := []struct {
@@ -59,7 +98,7 @@ func TestConnectBase(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			fs, err := ConnectBase(ctx, &tt.cfg)
+			fs, err := ConnectBase(ctx, &s3Backend{cfg: &tt.cfg})
 			if err != nil {
 				t.Fatalf("ConnectBase failed: %v", err)
 			}
@@ -104,7 +143,7 @@ func TestConnectWAL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			fs, err := ConnectWAL(ctx, &tt.cfg)
+			fs, err := ConnectWAL(ctx, &s3Backend{cfg: &tt.cfg})
 			if err != nil {
 				t.Fatalf("ConnectWAL failed: %v", err)
 			}

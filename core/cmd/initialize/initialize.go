@@ -29,6 +29,7 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/repository"
 	"github.com/cloudnative-pg/klio/core/internal/server/kopiaconfig"
 	"github.com/cloudnative-pg/klio/core/internal/server/kopiaserver"
+	"github.com/cloudnative-pg/klio/core/internal/tier2"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -82,7 +83,7 @@ func NewTier1Options(fs afero.Fs, cfg *config.Tier1Config) Options {
 }
 
 // NewTier2Options creates Options for Tier2 initialization.
-func NewTier2Options(cfg *config.Tier2Config, walFS, kopiaFS afero.Fs) Options {
+func NewTier2Options(cfg *config.Tier2Config, backend tier2.Backend, walFS, kopiaFS afero.Fs) Options {
 	return Options{
 		WalFS:                 walFS,
 		WalEncryptionPassword: cfg.EncryptionKey,
@@ -90,10 +91,10 @@ func NewTier2Options(cfg *config.Tier2Config, walFS, kopiaFS afero.Fs) Options {
 			FS:                 kopiaFS,
 			EncryptionPassword: cfg.EncryptionKey,
 			InitializeRepo: func(ctx context.Context) error {
-				return kopiaserver.InitializeTier2(ctx, cfg)
+				return kopiaserver.InitializeTier2(ctx, cfg, backend)
 			},
 			VerifyRepo: func(ctx context.Context) error {
-				return kopiaconfig.VerifyTier2KopiaRepository(ctx, cfg)
+				return kopiaconfig.VerifyTier2KopiaRepository(ctx, cfg, backend)
 			},
 		},
 	}

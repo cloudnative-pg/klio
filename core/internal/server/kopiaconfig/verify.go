@@ -25,6 +25,7 @@ import (
 	"os"
 
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient/kopia"
+	"github.com/cloudnative-pg/klio/core/internal/tier2"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -36,9 +37,9 @@ func VerifyTier1KopiaRepository(ctx context.Context, cfg *config.Tier1Config) er
 }
 
 // VerifyTier2KopiaRepository verifies that a Tier2 Kopia repository can be accessed with the provided credentials.
-func VerifyTier2KopiaRepository(ctx context.Context, cfg *config.Tier2Config) error {
+func VerifyTier2KopiaRepository(ctx context.Context, cfg *config.Tier2Config, backend tier2.Backend) error {
 	return verifyKopiaRepository(ctx, "tier2", func(tmpName string) error {
-		return CreateTier2KopiaConfigFile(ctx, tmpName, cfg, false)
+		return CreateTier2KopiaConfigFile(ctx, tmpName, cfg, backend, false)
 	})
 }
 
