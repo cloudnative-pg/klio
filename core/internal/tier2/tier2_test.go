@@ -154,3 +154,47 @@ func TestConnectWAL(t *testing.T) {
 		})
 	}
 }
+
+func TestS3BackendDirectoryLayout(t *testing.T) {
+	tests := []struct {
+		name     string
+		prefix   string
+		connect  func(context.Context, Backend) (afero.Fs, error)
+		wantPath string
+	}{
+		{"Base with prefix", "test-prefix", ConnectBase, "test-prefix/base/file"},
+		{"WAL with prefix", "test-prefix", ConnectWAL, "test-prefix/wals/file"},
+		{"Base without prefix", "", ConnectBase, "base/file"},
+		{"WAL without prefix", "", ConnectWAL, "wals/file"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			backend := &s3Backend{cfg: &config.Tier2Config{
+				S3: config.S3Configuration{
+					BucketName: "test-bucket",
+					Region:     "us-east-1",
+					Prefix:     tt.prefix,
+				},
+			}}
+
+			fs, err := tt.connect(context.Background(), backend)
+			if err != nil {
+				t.Fatalf("connect error = %v, want nil", err)
+			}
+
+			basePathFs, ok := fs.(*afero.BasePathFs)
+			if !ok {
+				t.Fatalf("connect returned %T, want *afero.BasePathFs", fs)
+			}
+
+			got, err := basePathFs.RealPath("file")
+			if err != nil {
+				t.Fatalf("RealPath() error = %v, want nil", err)
+			}
+			if got != tt.wantPath {
+				t.Errorf("RealPath() = %q, want %q", got, tt.wantPath)
+			}
+		})
+	}
+}
