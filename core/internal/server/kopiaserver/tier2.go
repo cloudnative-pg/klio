@@ -47,18 +47,13 @@ func StartTier2(
 }
 
 // InitializeTier2 initializes a new Kopia Tier2 Repository.
-func InitializeTier2(ctx context.Context, cfg *config.Tier2Config) error {
+func InitializeTier2(ctx context.Context, cfg *config.Tier2Config, backend tier2.Backend) error {
 	cacheDir := cfg.CacheDirectory
 	if err := kopia.CleanupCacheDirectory(cacheDir); err != nil {
 		return err
 	}
 
 	kopiaBinary, err := kopia.LookupBinary()
-	if err != nil {
-		return err
-	}
-
-	backend, err := tier2.NewBackend(cfg)
 	if err != nil {
 		return err
 	}

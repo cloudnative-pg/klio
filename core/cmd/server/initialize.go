@@ -89,17 +89,22 @@ func initializeTier2(ctx context.Context, fs afero.Fs, cfg *config.ServerConfig)
 		return fmt.Errorf("while ensuring that the tier2 cache directory exists: %w", err)
 	}
 
-	tier2BaseFS, err := tier2.ConnectBase(ctx, &cfg.Tier2)
+	backend, err := tier2.NewBackend(&cfg.Tier2)
+	if err != nil {
+		return err
+	}
+
+	tier2BaseFS, err := tier2.ConnectBase(ctx, backend)
 	if err != nil {
 		return fmt.Errorf("error while connecting to tier2 (base): %w", err)
 	}
 
-	tier2WALFS, err := tier2.ConnectWAL(ctx, &cfg.Tier2)
+	tier2WALFS, err := tier2.ConnectWAL(ctx, backend)
 	if err != nil {
 		return fmt.Errorf("error while connecting to tier2 (wal): %w", err)
 	}
 
 	log.FromContext(ctx).Info("Ensuring tier2 repository is initialized.")
 
-	return initialize.Run(ctx, initialize.NewTier2Options(&cfg.Tier2, tier2WALFS, tier2BaseFS))
+	return initialize.Run(ctx, initialize.NewTier2Options(&cfg.Tier2, backend, tier2WALFS, tier2BaseFS))
 }

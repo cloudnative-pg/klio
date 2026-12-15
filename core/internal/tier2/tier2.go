@@ -23,8 +23,6 @@ import (
 	"context"
 
 	"github.com/spf13/afero"
-
-	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
 const (
@@ -37,24 +35,14 @@ const (
 	walDirectory = "wals"
 )
 
-// ConnectBase creates an FS abstraction to look into the file system where
-// we allocated the Kopia tier 2 storage.
-func ConnectBase(ctx context.Context, cfg *config.Tier2Config) (afero.Fs, error) {
-	return connect(ctx, cfg, baseDirectory)
+// ConnectBase creates an FS abstraction over the directory of the tier 2
+// storage holding the Kopia repository.
+func ConnectBase(ctx context.Context, backend Backend) (afero.Fs, error) {
+	return backend.Connect(ctx, baseDirectory)
 }
 
-// ConnectWAL creates an FS abstraction to store WAL files over a tier 2 configuration.
-func ConnectWAL(ctx context.Context, cfg *config.Tier2Config) (afero.Fs, error) {
-	return connect(ctx, cfg, walDirectory)
-}
-
-// connect creates an FS abstraction over the given directory of the tier 2
-// storage, using the backend selected by the configuration.
-func connect(ctx context.Context, cfg *config.Tier2Config, directory string) (afero.Fs, error) {
-	backend, err := NewBackend(cfg)
-	if err != nil {
-		return nil, err
-	}
-
-	return backend.Connect(ctx, directory)
+// ConnectWAL creates an FS abstraction over the directory of the tier 2
+// storage holding the WAL repository.
+func ConnectWAL(ctx context.Context, backend Backend) (afero.Fs, error) {
+	return backend.Connect(ctx, walDirectory)
 }
