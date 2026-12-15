@@ -52,7 +52,7 @@ type Backend interface {
 func NewBackend(cfg *config.Tier2Config) (Backend, error) {
 	switch backend := cfg.Backend(); backend {
 	case config.Tier2BackendS3:
-		return &s3Backend{cfg: cfg}, nil
+		return &s3Backend{cfg: cfg.S3}, nil
 	default:
 		return nil, fmt.Errorf("%w: %q", config.ErrUnsupportedTier2Backend, backend)
 	}

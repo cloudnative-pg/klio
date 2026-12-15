@@ -26,7 +26,7 @@ import (
 )
 
 func TestNewBackendSelectsS3(t *testing.T) {
-	cfg := &config.Tier2Config{}
+	cfg := &config.Tier2Config{S3: config.S3Configuration{BucketName: "test-bucket"}}
 
 	backend, err := NewBackend(cfg)
 	if err != nil {
@@ -38,7 +38,7 @@ func TestNewBackendSelectsS3(t *testing.T) {
 		t.Fatalf("NewBackend() = %T, want *s3Backend", backend)
 	}
 
-	if s3.cfg != cfg {
-		t.Error("NewBackend() did not keep the tier 2 configuration it was given")
+	if s3.cfg != cfg.S3 {
+		t.Error("NewBackend() did not keep the S3 configuration it was given")
 	}
 }

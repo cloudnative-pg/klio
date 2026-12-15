@@ -98,7 +98,7 @@ func TestConnectBase(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			fs, err := ConnectBase(ctx, &s3Backend{cfg: &tt.cfg})
+			fs, err := ConnectBase(ctx, &s3Backend{cfg: tt.cfg.S3})
 			if err != nil {
 				t.Fatalf("ConnectBase failed: %v", err)
 			}
@@ -143,7 +143,7 @@ func TestConnectWAL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			fs, err := ConnectWAL(ctx, &s3Backend{cfg: &tt.cfg})
+			fs, err := ConnectWAL(ctx, &s3Backend{cfg: tt.cfg.S3})
 			if err != nil {
 				t.Fatalf("ConnectWAL failed: %v", err)
 			}
@@ -170,12 +170,10 @@ func TestS3BackendDirectoryLayout(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			backend := &s3Backend{cfg: &config.Tier2Config{
-				S3: config.S3Configuration{
-					BucketName: "test-bucket",
-					Region:     "us-east-1",
-					Prefix:     tt.prefix,
-				},
+			backend := &s3Backend{cfg: config.S3Configuration{
+				BucketName: "test-bucket",
+				Region:     "us-east-1",
+				Prefix:     tt.prefix,
 			}}
 
 			fs, err := tt.connect(context.Background(), backend)
