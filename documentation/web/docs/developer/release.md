@@ -50,7 +50,7 @@ Before merging the release pull request:
 
    <!-- x-release-please-start-version -->
    ```sh
-   VERSION=0.1.3
+   VERSION=0.1.2
    docker run --rm \
      --user "$(id -u):$(id -g)" \
      -e HOME=/tmp -e VERSION="$VERSION" \
@@ -74,12 +74,13 @@ Before merging the release pull request:
      sh -c 'npm ci && npm run build && npm run serve -- --host 0.0.0.0'
    ```
 
-   Documentation will be available at [http://localhost:3000/klio/](http://localhost:3000/klio/).
+   Documentation is available at [http://localhost:3000/klio/](
+   http://localhost:3000/klio/).
 
 4. Review the proposed version, version updates and generated
    `CHANGELOG.md`. Make any necessary edits to the changelog, such as
    adding context or grouping related changes. To change generated entries,
-   use release-please's [commit message overrides](
+   use the release-please [commit message overrides](
    https://github.com/googleapis/release-please#how-can-i-fix-release-notes)
    on merged pull requests. Review and commit the generated documentation
    and changelog changes to the release pull request branch, then push them.
@@ -109,7 +110,8 @@ tag and publishes the GitHub release. The release publication workflow:
 - Attaches the Klio archives, Debian and RPM packages, and CRD manifest
   to the GitHub release.
 - For the GitHub latest release, publishes OLM bundle and catalog images
-  and opens an [OperatorHub community pull request](https://github.com/operator-framework/community-operators/).
+  and opens an [OperatorHub community pull request](
+  https://github.com/operator-framework/community-operators/).
 
 The documentation deployment workflow also publishes the versioned
 documentation to GitHub Pages when the changes reach `main`.
@@ -119,7 +121,7 @@ released version:
 
 <!-- x-release-please-start-version -->
 ```sh
-TAG=v0.1.3
+TAG=v0.1.2
 SHA=$(gh api "repos/cloudnative-pg/klio/commits/$TAG" --jq .sha)
 gh run list --repo cloudnative-pg/klio --workflow release-publish.yml \
   --event release --commit "$SHA"

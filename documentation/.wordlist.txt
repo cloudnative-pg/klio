@@ -73,6 +73,7 @@ GetRetentionPolicy
 GetRetentionPolicyRequest
 GetRetentionPolicyResult
 Grafana
+Grype
 IAM
 INI
 IRSA
@@ -269,6 +270,7 @@ backupName
 benchmarking
 bool
 certmanager
+changelog
 clientCa
 clientSecret
 clientTlsIdentity
