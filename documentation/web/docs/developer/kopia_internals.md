@@ -1,3 +1,7 @@
+---
+sidebar_position: 7
+---
+
 # Kopia Internals
 
 This document explains Kopia's internal architecture, storage systems, and core mechanisms like sessions and checkpoints.
