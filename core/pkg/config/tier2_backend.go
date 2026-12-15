@@ -28,7 +28,7 @@ type Tier2Backend string
 const Tier2BackendS3 Tier2Backend = "s3"
 
 // ErrUnsupportedTier2Backend is returned when the selected tier 2 backend
-// has no implementation for the requested operation.
+// has no implementation.
 var ErrUnsupportedTier2Backend = errors.New("unsupported tier2 backend")
 
 // IsConfigured tells whether tier 2 has been configured and is enabled.

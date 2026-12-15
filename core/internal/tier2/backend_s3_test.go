@@ -236,7 +236,7 @@ func TestCreateAWSS3Client(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			client, err := CreateAWSS3Client(ctx, &tt.cfg)
+			client, err := CreateAWSS3Client(ctx, &tt.cfg.S3)
 			if err != nil {
 				t.Fatalf("CreateAWSS3Client failed: %v", err)
 			}
@@ -260,18 +260,16 @@ func TestS3BackendKopiaOpts(t *testing.T) {
 	}
 
 	backend := &s3Backend{
-		cfg: &config.Tier2Config{
-			//nolint:gosec // keys are examples and not an issue
-			S3: config.S3Configuration{
-				BucketName:         "test-bucket",
-				Endpoint:           "https://s3.example.com",
-				Region:             "us-east-1",
-				Prefix:             "test-prefix",
-				AccessKeyID:        "AKIAIOSFODNN7EXAMPLE",
-				SecretAccessKey:    "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-				SessionToken:       "session-token",
-				CustomCABundleFile: "/certs/ca.crt",
-			},
+		//nolint:gosec // keys are examples and not an issue
+		cfg: config.S3Configuration{
+			BucketName:         "test-bucket",
+			Endpoint:           "https://s3.example.com",
+			Region:             "us-east-1",
+			Prefix:             "test-prefix",
+			AccessKeyID:        "AKIAIOSFODNN7EXAMPLE",
+			SecretAccessKey:    "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+			SessionToken:       "session-token",
+			CustomCABundleFile: "/certs/ca.crt",
 		},
 	}
 
