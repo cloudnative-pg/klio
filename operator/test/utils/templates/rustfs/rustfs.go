@@ -40,7 +40,7 @@ const (
 	// BusyboxImage is the busybox container image used for init containers.
 	//nolint:godot
 	// renovate image: datasource=docker depName=busybox versioning=docker
-	BusyboxImage = "busybox:1.38.0@sha256:2d0d9169fc0a3269ef05f24de738404f8dea709fa115a63d6c24190d6a452082"
+	BusyboxImage = "busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5"
 
 	// AWSCLIImage is the AWS CLI container image used for S3 operations.
 	//nolint:godot
