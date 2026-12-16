@@ -30,6 +30,9 @@ import (
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/metric"
+
+	"github.com/cloudnative-pg/klio/core/internal/opentelemetry"
 )
 
 type taskHandler[T clusterTask] func(ctx context.Context, t *T, headers nats.Header, streamSeq uint64) error
@@ -127,6 +130,7 @@ func consumePerCluster[T clusterTask](
 		}
 	}()
 
+	known := make(map[string]struct{})
 	ticker := time.NewTicker(cq.discoveryInterval)
 	defer ticker.Stop()
 
@@ -146,6 +150,7 @@ func consumePerCluster[T clusterTask](
 				}
 				workers[cluster] = startClusterConsumer(ctx, &cq, cluster, newHandler)
 			}
+			cq.recordMessages(ctx, known, tasks)
 		}
 
 		select {
@@ -195,4 +200,33 @@ func subjectsPerCluster(ctx context.Context, stream jetstream.Stream, prefix str
 	}
 
 	return counts, nil
+}
+
+// An advisory can outlive its source message. Report the two streams
+// independently rather than subtracting unrelated entries from live work.
+func (cq *clusterQueue) recordMessages(ctx context.Context, known map[string]struct{}, tasks map[string]uint64) {
+	entries, err := subjectsPerCluster(ctx, cq.dlq, cq.advisoryPrefix())
+	if err != nil {
+		log.FromContext(ctx).Error(err, "Failed to count dead-letter entries", "stream", cq.dlqName)
+		return
+	}
+	for cluster := range tasks {
+		known[cluster] = struct{}{}
+	}
+	for consumer := range entries {
+		if cluster, ok := strings.CutPrefix(consumer, cq.consumerPrefix+"-"); ok {
+			known[cluster] = struct{}{}
+		}
+	}
+
+	// Keep reporting zero after the last message leaves a cluster's queue.
+	for cluster := range known {
+		record := func(stream string, count uint64) {
+			opentelemetry.ServerQueue.ClusterMessages.Record(ctx, int64(count), //nolint:gosec
+				metric.WithAttributes(opentelemetry.AttributeKeyClusterName.Of(cluster),
+					opentelemetry.AttributeKeyStream.Of(stream)))
+		}
+		record(cq.streamName, tasks[cluster])
+		record(cq.dlqName, entries[cq.consumerName(cluster)])
+	}
 }
