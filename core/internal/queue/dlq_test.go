@@ -127,7 +127,7 @@ func TestPurgeWALDLQEntriesRemovesEntryAndReleasesOriginal(t *testing.T) {
 	// The original failed WAL message stays in the work queue after exhausting
 	// its delivery budget; its DLQ advisory points at that sequence.
 	poisonSeq := publishWALMessage(t, js, "purge-cluster", false)
-	seedDLQAdvisory(t, js, klioWalStreamName, klioWalConsumerName, poisonSeq)
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("purge-cluster"), poisonSeq)
 	require.Equal(t, uint64(1), dlqMsgCount(t, streamHandle(ctx, t, conn.conn, klioDLQWalStreamName)))
 	require.Equal(t, uint64(1), dlqMsgCount(t, streamHandle(ctx, t, conn.conn, klioWalStreamName)))
 
@@ -157,13 +157,13 @@ func TestPurgeWALDLQEntriesLeavesOtherWALsUntouched(t *testing.T) {
 	// Two failed WALs for the same cluster: only the one matching the requested
 	// WAL name must be purged.
 	targetSeq := publishWALMessage(t, js, "multi-cluster", false)
-	seedDLQAdvisory(t, js, klioWalStreamName, klioWalConsumerName, targetSeq)
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("multi-cluster"), targetSeq)
 
 	otherData, err := json.Marshal(WALTask{ClusterName: "multi-cluster", WALName: "000000010000000000000002"})
 	require.NoError(t, err)
 	otherAck, err := js.PublishMsg(ctx, &nats.Msg{Subject: walSubject("multi-cluster"), Data: otherData})
 	require.NoError(t, err)
-	seedDLQAdvisory(t, js, klioWalStreamName, klioWalConsumerName, otherAck.Sequence)
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("multi-cluster"), otherAck.Sequence)
 
 	require.Equal(t, uint64(2), dlqMsgCount(t, streamHandle(ctx, t, conn.conn, klioDLQWalStreamName)))
 
@@ -245,7 +245,7 @@ func TestWALConsumerPurgesDLQOnRetrySuccess(t *testing.T) {
 	// message is acked, so its original is still present and is released
 	// together with the advisory.
 	retrySeq := publishWALMessage(t, js, "retry-cluster", true)
-	seedDLQAdvisory(t, js, klioWalStreamName, klioWalConsumerName, retrySeq)
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("retry-cluster"), retrySeq)
 	require.Equal(t, uint64(1), dlqMsgCount(t, streamHandle(ctx, t, conn.conn, klioDLQWalStreamName)))
 
 	handler := func(_ context.Context, _ *WALTask) error { return nil }
@@ -406,7 +406,7 @@ func TestWALConsumerSkipsDLQWithoutRetryMarker(t *testing.T) {
 	require.NoError(t, err)
 
 	poisonSeq := publishWALMessage(t, js, "normal-cluster", false)
-	seedDLQAdvisory(t, js, klioWalStreamName, klioWalConsumerName, poisonSeq)
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("normal-cluster"), poisonSeq)
 
 	handler := func(_ context.Context, _ *WALTask) error { return nil }
 	go func() {

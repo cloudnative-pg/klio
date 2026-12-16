@@ -59,14 +59,29 @@ type WALTaskHandler func(ctx context.Context, t *WALTask) error
 
 // ConsumeWALReceivedMessages starts consuming the WAL received messages and ends
 // when the context is canceled.
+//
+// Each cluster has its own durable consumer, relaying its WAL files one at a
+// time and in order, so a cluster whose WAL files keep failing only holds back
+// itself (see consumePerCluster).
 func (q *Conn) ConsumeWALReceivedMessages(ctx context.Context, handler WALTaskHandler) error {
-	logger := log.FromContext(ctx).WithName("wal-consumer")
+	return consumePerCluster(ctx, q.walQueue, func(ctx context.Context) taskHandler[WALTask] {
+		return q.walTaskHandler(ctx, handler)
+	})
+}
+
+// walTaskHandler wraps handler for the consumer of one cluster, adding the
+// cleanup of the dead-letter queue entries of retried tasks.
+func (q *Conn) walTaskHandler(
+	ctx context.Context,
+	handler WALTaskHandler,
+) taskHandler[WALTask] {
+	logger := log.FromContext(ctx)
 
 	// purged is the stream sequence of the last retried message whose
 	// dead-letter queue entries were purged.
 	var purged uint64
 
-	wrapped := func(ctx context.Context, t *WALTask, headers nats.Header, streamSeq uint64) error {
+	return func(ctx context.Context, t *WALTask, headers nats.Header, streamSeq uint64) error {
 		isRetried := isDLQRetry(headers)
 		if isRetried {
 			logger.Info(
@@ -87,11 +102,12 @@ func (q *Conn) ConsumeWALReceivedMessages(ctx context.Context, handler WALTaskHa
 		//
 		// A failing task is redelivered several times, and each purge lists
 		// the whole dead-letter queue, so the purge is skipped when the
-		// previous run already did it for the same message. Messages are
-		// handled one at a time (MaxAckPending is 1), so the redeliveries of
-		// a message are consecutive. The message is told by its stream
-		// sequence, not by its task: a task retried again is a new message,
-		// and the entry its previous retry left must be purged too.
+		// previous run already did it for the same message. Each cluster's
+		// consumer handles its messages one at a time (MaxAckPending is 1)
+		// and has its own purged value, so the redeliveries of a message are
+		// consecutive. The message is told by its stream sequence, not by its
+		// task: a task retried again is a new message, and the entry its
+		// previous retry left must be purged too.
 		if isRetried && (err == nil || streamSeq != purged) {
 			if purgeErr := q.purgeWALDLQEntries(ctx, t.ClusterName, t.WALName); purgeErr != nil {
 				logger.Error(
@@ -106,8 +122,6 @@ func (q *Conn) ConsumeWALReceivedMessages(ctx context.Context, handler WALTaskHa
 
 		return err
 	}
-
-	return internalConsumeMessages(ctx, wrapped, q.walConsumer, klioDLQWalStreamName)
 }
 
 // OldestPendingWAL returns the earliest WAL segment (without .partial) that

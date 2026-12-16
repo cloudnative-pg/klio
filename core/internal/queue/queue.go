@@ -43,8 +43,10 @@ type Conn struct {
 
 	conn *nats.Conn
 
-	walConsumer    jetstream.Consumer
-	backupConsumer jetstream.Consumer
+	// walQueue and backupQueue describe the two work queues, each consumed
+	// by one consumer per cluster.
+	walQueue    clusterQueue
+	backupQueue clusterQueue
 }
 
 const (
@@ -54,6 +56,10 @@ const (
 	klioDLQBackupStreamName = "klio-dlq-backup-stream"
 	klioDLQWalStreamName    = "klio-dlq-wal-stream"
 
+	// klioBackupConsumerName and klioWalConsumerName are the prefixes of the
+	// per-cluster consumer names (see clusterQueue.consumerName). They are
+	// also the names of the single unfiltered consumers used by earlier
+	// versions, which New deletes.
 	klioBackupConsumerName = "klio-backup-consumer"
 	klioWalConsumerName    = "klio-wal-consumer"
 
@@ -96,18 +102,36 @@ func isDLQRetry(headers nats.Header) bool {
 	return headers.Get(TaskOriginHeaderKey) == TaskOriginDLQRetry
 }
 
+const (
+	// backupSubjectPrefix and walSubjectPrefix are the subject prefixes of
+	// the backup and WAL tasks, followed by the cluster name.
+	backupSubjectPrefix = "klio.backup."
+	walSubjectPrefix    = "klio.wal."
+)
+
 func backupSubject(clusterName string) string {
-	return "klio.backup." + clusterName
+	return backupSubjectPrefix + clusterName
 }
 
 func walSubject(clusterName string) string {
-	return "klio.wal." + clusterName
+	return walSubjectPrefix + clusterName
 }
+
+// defaultDiscoveryInterval is how often a queue is checked for clusters whose
+// tasks have no consumer yet. It bounds the delay before the first task of a
+// new cluster is handled.
+const defaultDiscoveryInterval = 5 * time.Second
+
+// errConsumerStopped reports a consumer that stopped while its context was
+// still active, for example because it was deleted.
+var errConsumerStopped = errors.New("queue consumer stopped unexpectedly")
 
 // New creates a new queue client.
 func New(ctx context.Context, natsConnection *nats.Conn) (*Conn, error) {
 	result := &Conn{
-		conn: natsConnection,
+		conn:        natsConnection,
+		walQueue:    newWALQueue(),
+		backupQueue: newBackupQueue(),
 	}
 
 	streamManager, err := NewStreamManager(natsConnection)
@@ -115,11 +139,7 @@ func New(ctx context.Context, natsConnection *nats.Conn) (*Conn, error) {
 		return nil, fmt.Errorf("while creating stream manager: %w", err)
 	}
 	result.StreamManager = streamManager
-
-	js, err := jetstream.New(natsConnection)
-	if err != nil {
-		return nil, fmt.Errorf("while creating JetStream instance: %w", err)
-	}
+	js := streamManager.js
 
 	// Drain and delete the legacy single KLIO stream before creating the
 	// new ones, because its subjects (klio.*.wal, klio.*.backup) overlap
@@ -134,11 +154,11 @@ func New(ctx context.Context, natsConnection *nats.Conn) (*Conn, error) {
 		return nil, fmt.Errorf("while deleting the obsolete %q stream: %w", obsoleteLatestUploadedWalStreamName, err)
 	}
 
-	if err := result.configureStreams(ctx, js); err != nil {
+	if err := result.walQueue.configureStreams(ctx, js, "WAL"); err != nil {
 		return nil, err
 	}
 
-	if err := configureConsumers(ctx, js, result); err != nil {
+	if err := result.backupQueue.configureStreams(ctx, js, "Backup"); err != nil {
 		return nil, err
 	}
 
@@ -149,14 +169,16 @@ func New(ctx context.Context, natsConnection *nats.Conn) (*Conn, error) {
 	return result, nil
 }
 
-func configureConsumers(ctx context.Context, js jetstream.JetStream, conn *Conn) error {
-	var err error
-	conn.walConsumer, err = js.CreateOrUpdateConsumer(
-		ctx,
-		klioWalStreamName,
-		jetstream.ConsumerConfig{
-			Name:          klioWalConsumerName,
-			Durable:       klioWalConsumerName,
+// newWALQueue describes the WAL queue. Its consumers relay the WAL files of a
+// cluster one at a time, in the order they were received.
+func newWALQueue() clusterQueue {
+	return clusterQueue{
+		streamName:        klioWalStreamName,
+		subjectPrefix:     walSubjectPrefix,
+		consumerPrefix:    klioWalConsumerName,
+		dlqName:           klioDLQWalStreamName,
+		discoveryInterval: defaultDiscoveryInterval,
+		template: jetstream.ConsumerConfig{
 			AckPolicy:     jetstream.AckExplicitPolicy,
 			MaxAckPending: 1,
 			MaxDeliver:    10,
@@ -170,17 +192,19 @@ func configureConsumers(ctx context.Context, js jetstream.JetStream, conn *Conn)
 				5 * time.Minute,
 			},
 		},
-	)
-	if err != nil {
-		return fmt.Errorf("while creating or updating JetStream WAL consumer: %w", err)
 	}
+}
 
-	conn.backupConsumer, err = js.CreateOrUpdateConsumer(
-		ctx,
-		klioBackupStreamName,
-		jetstream.ConsumerConfig{
-			Name:          klioBackupConsumerName,
-			Durable:       klioBackupConsumerName,
+// newBackupQueue describes the backup queue. Its consumers process the backup
+// tasks of a cluster one at a time, so two relays never run for one cluster.
+func newBackupQueue() clusterQueue {
+	return clusterQueue{
+		streamName:        klioBackupStreamName,
+		subjectPrefix:     backupSubjectPrefix,
+		consumerPrefix:    klioBackupConsumerName,
+		dlqName:           klioDLQBackupStreamName,
+		discoveryInterval: defaultDiscoveryInterval,
+		template: jetstream.ConsumerConfig{
 			AckPolicy:     jetstream.AckExplicitPolicy,
 			MaxAckPending: 1,
 			// Each backup task processes the full set of backups for a cluster,
@@ -197,12 +221,7 @@ func configureConsumers(ctx context.Context, js jetstream.JetStream, conn *Conn)
 				1 * time.Hour,
 			},
 		},
-	)
-	if err != nil {
-		return fmt.Errorf("while creating or updating JetStream Base consumer: %w", err)
 	}
-
-	return nil
 }
 
 // legacyMessage holds a message read from the pre-split KLIO stream so
@@ -386,7 +405,54 @@ func internalConsumeMessages[T clusterTask](
 	}
 	maxDeliver := info.Config.MaxDeliver
 
-	internalConsumer := func(msg jetstream.Msg) {
+	internalConsumer := messageCallback(ctx, handler, maxDeliver, dlqName)
+
+	consumerContext, consumerError := consumer.Consume(internalConsumer, jetstream.ConsumeErrHandler(
+		func(_ jetstream.ConsumeContext, err error) {
+			logger.Error(err, "Queue consumer error")
+		},
+	))
+	if consumerError != nil {
+		return fmt.Errorf("while starting queue consumer: %w", consumerError)
+	}
+
+	return waitConsumer(ctx, consumerContext)
+}
+
+// waitConsumer waits until ctx is canceled or the consumer stops on its own,
+// for example because it was deleted, which is reported as errConsumerStopped.
+// In both cases it returns only after the message being handled, if any, is
+// settled.
+func waitConsumer(ctx context.Context, consumerContext jetstream.ConsumeContext) error {
+	closed := consumerContext.Closed()
+	select {
+	case <-ctx.Done():
+		consumerContext.Stop()
+		<-closed
+
+		return nil
+	case <-closed:
+	}
+
+	// A consumer closing as ctx is canceled is a normal shutdown.
+	if ctx.Err() == nil {
+		return errConsumerStopped
+	}
+
+	return nil
+}
+
+// messageCallback returns the JetStream callback decoding a message as a T,
+// running handler on it and settling it according to the outcome.
+func messageCallback[T clusterTask](
+	ctx context.Context,
+	handler func(ctx context.Context, t *T, headers nats.Header, streamSeq uint64) error,
+	maxDeliver int,
+	dlqName string,
+) func(msg jetstream.Msg) {
+	logger := log.FromContext(ctx)
+
+	return func(msg jetstream.Msg) {
 		var task T
 
 		if err := json.Unmarshal(msg.Data(), &task); err != nil {
@@ -424,18 +490,6 @@ func internalConsumeMessages[T clusterTask](
 		}
 		settleMessage(ctx, msg, &task, err)
 	}
-
-	consumerContext, consumerError := consumer.Consume(internalConsumer)
-	if consumerError != nil {
-		logger.Error(consumerError, "Generic error while consuming messages")
-
-		return nil
-	}
-
-	<-ctx.Done()
-	consumerContext.Stop()
-
-	return nil
 }
 
 // countDLQCapture counts a failed delivery on the klio.server.queue.dlq.captured

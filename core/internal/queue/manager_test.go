@@ -203,7 +203,7 @@ func seedSingleWALDLQEntry(t *testing.T, nc *nats.Conn, conn *Conn, mgr *StreamM
 		ClusterName: "short-read-cluster",
 		WALName:     "000000010000000000000001",
 	})
-	publishDLQAdvisory(t, nc, klioWalStreamName, klioWalConsumerName, seq)
+	publishDLQAdvisory(t, nc, klioWalStreamName, walConsumerName("short-read-cluster"), seq)
 
 	dlq, err := mgr.mgr.LoadStream(klioDLQWalStreamName)
 	require.NoError(t, err)
@@ -270,7 +270,7 @@ func TestListFailedWALTasks(t *testing.T) {
 	}
 	for i := range tasks {
 		seq := publishWALAndCaptureSeq(t, conn, &tasks[i])
-		publishDLQAdvisory(t, nc, klioWalStreamName, klioWalConsumerName, seq)
+		publishDLQAdvisory(t, nc, klioWalStreamName, walConsumerName(tasks[i].ClusterName), seq)
 	}
 
 	want := []WALTask{
