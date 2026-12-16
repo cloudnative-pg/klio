@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,10 +43,11 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/queue"
 )
 
-// The following mirror the stream and consumer names owned by the queue
-// package. They are duplicated here intentionally: the test seeds the DLQ
-// by publishing onto the max-deliveries advisory subject, which is the same
-// wire contract the running server relies on.
+// The following mirror the stream names and the consumer name prefixes owned
+// by the queue package, where each cluster has its own consumer, named after
+// the prefix and the cluster. They are duplicated here intentionally: the test
+// seeds the DLQ by publishing onto the max-deliveries advisory subject, which
+// is the same wire contract the running server relies on.
 const (
 	walStreamName      = "klio-wal-stream"
 	walConsumerName    = "klio-wal-consumer"
@@ -77,15 +79,18 @@ func startNATSServer(t *testing.T) string {
 
 // seedFailedTask publishes a task onto its source subject and then writes a
 // synthetic max-deliveries advisory pointing at it, mimicking the DLQ entry
-// the server produces once a task exhausts its retries.
+// the server produces once a task exhausts its retries. The advisory comes
+// from the consumer of the cluster the subject ends with.
 func seedFailedTask(
 	t *testing.T,
 	js jetstream.JetStream,
-	subject, sourceStream, sourceConsumer string,
+	subject, sourceStream, consumerPrefix string,
 	task any,
 	deliveries uint64,
 ) {
 	t.Helper()
+
+	sourceConsumer := consumerPrefix + "-" + subject[strings.LastIndex(subject, ".")+1:]
 
 	payload, err := json.Marshal(task)
 	require.NoError(t, err)

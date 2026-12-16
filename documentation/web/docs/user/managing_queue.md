@@ -23,9 +23,13 @@ one per job type:
   the backup requested Tier 2 relay, migrates the cluster's backups to
   Tier 2 and verifies them there.
 
-Each stream is consumed one task at a time: a task is retried automatically
-after a failure, with the delay growing between attempts until they are
-exhausted:
+Each cluster can run one WAL task and one backup task at the same time.
+WAL files are processed in the order received. Backup tasks for the same
+cluster never overlap. A slow or failing task delays only later tasks of
+the same type for that cluster.
+
+A task is retried automatically after a failure, with the delay growing
+between attempts until they are exhausted:
 
 | Task type | Attempts before dead-letter | Retry delays |
 |-----------|-----------------------------|--------------|
@@ -68,8 +72,9 @@ based on its increase misses that event.
 ## Failed Tasks and the Dead-Letter Queue
 
 A queued task that exhausts its attempts (retry schedule above) is moved to
-a dead-letter queue: the queue stops delivering it, and nothing retries it
-automatically again — an operator must retry or discard it. List failed
+a dead-letter queue: the queue stops delivering it, and an operator must
+retry or discard it, except for the one-time replay described in the
+[upgrade notes](upgrade_notes.md#per-cluster-queue-processing). List failed
 tasks with `klio admin queue wal list-failed` and
 `klio admin queue backup list-failed`.
 
