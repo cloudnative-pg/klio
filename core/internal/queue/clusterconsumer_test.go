@@ -28,6 +28,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/cloudnative-pg/klio/core/internal/opentelemetry"
 )
 
 var errTestRelay = errors.New("tier2 unreachable")
@@ -193,4 +198,59 @@ func TestConsumeWALWaitsForHandlerOnCancellation(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("consumer did not stop after the handler completed")
 	}
+}
+
+func clusterMessages(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
+	t.Helper()
+
+	var rm metricdata.ResourceMetrics
+	require.NoError(t, reader.Collect(t.Context(), &rm))
+
+	out := map[string]int64{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != opentelemetry.ServerQueueClusterMessagesMetric {
+				continue
+			}
+			gauge, ok := m.Data.(metricdata.Gauge[int64])
+			require.True(t, ok, "%s must be an Int64 Gauge", m.Name)
+			for _, dp := range gauge.DataPoints {
+				cluster, _ := dp.Attributes.Value(attribute.Key(opentelemetry.AttributeKeyClusterName))
+				stream, _ := dp.Attributes.Value(attribute.Key(opentelemetry.AttributeKeyStream))
+				out[cluster.AsString()+"/"+stream.AsString()] = dp.Value
+			}
+		}
+	}
+
+	return out
+}
+
+func TestClusterMessagesWithOrphanedAdvisory(t *testing.T) {
+	reader := setupDLQTestMeter(t)
+	conn, js := newDLQTestConn(t)
+	conn.walQueue.discoveryInterval = 50 * time.Millisecond
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("cluster-a"), 99)
+	publishWALMessage(t, js, "cluster-a", false)
+
+	release := make(chan struct{})
+	startWALConsumer(t, conn, func(ctx context.Context, _ *WALTask) error {
+		select {
+		case <-release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		assert.Equal(c, map[string]int64{"cluster-a/klio-wal-stream": 1, "cluster-a/klio-dlq-wal-stream": 1},
+			clusterMessages(t, reader))
+	}, 5*time.Second, 50*time.Millisecond)
+
+	close(release)
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		assert.Equal(c, map[string]int64{"cluster-a/klio-wal-stream": 0, "cluster-a/klio-dlq-wal-stream": 1},
+			clusterMessages(t, reader))
+	}, 5*time.Second, 50*time.Millisecond)
 }
