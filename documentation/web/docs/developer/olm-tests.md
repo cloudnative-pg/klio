@@ -128,8 +128,9 @@ task olm:teardown
 ```
 
 The deployment shares the `ci-machinery` infrastructure with `olm:test`.
-Running `olm:test` while it is up removes the registry the cluster pulls
-from. Run `olm:teardown` and deploy again afterwards.
+Run `olm:teardown` before `olm:test`: the end of `olm:test` removes the
+registry, the builder and the Dagger engine the deployment uses, then
+fails to remove the Docker network the Kind cluster is still attached to.
 
 ### Options
 
