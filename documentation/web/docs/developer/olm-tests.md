@@ -84,6 +84,59 @@ last step.
 - `PLATFORMS` sets the platforms of the bundle and catalog images,
   `linux/<host architecture>` by default.
 
+## Deploying through OLM for development
+
+```bash
+task olm:deploy-to-kind
+```
+
+This command will, in order:
+
+- Start the local container registry, `registry.cnpg:5000`
+- Build and push the operator and operand images, render the OLM
+  manifests, then generate the bundle and build and push its image
+- Create the Kind cluster `klio.olm-dev` with OLM installed, and install
+  the operator from a catalog holding only the bundle
+- Write the kubeconfig of the cluster to `operator/olm-dev-kubeconfig`
+
+The operator, the cluster and the `ci-machinery` infrastructure keep
+running:
+
+```bash
+export KUBECONFIG=operator/olm-dev-kubeconfig
+kubectl get csv -n operators
+```
+
+To remove everything, run:
+
+```bash
+task olm:teardown
+```
+
+Run it also before deploying a new build: an operator that is already
+installed is not upgraded.
+
+The deployment shares the `ci-machinery` infrastructure with
+`olm:test`. Running `olm:test` while it is up removes the registry the
+cluster pulls from. Run `olm:teardown` and deploy again afterwards.
+
+### Options
+
+- `SKIP_CONTAINERS_BUILD=true` skips building the operator and operand
+  images. Set `OPERATOR_IMAGE` and `SIDECAR_IMAGE` to images already
+  pushed to a registry the cluster can pull from.
+- `OPERATOR_IMAGE` and `SIDECAR_IMAGE` set the operator and operand
+  images, `registry.cnpg:5000/klio-operator-testing:<version>` and
+  `registry.cnpg:5000/klio-testing:<version>` by default.
+- `PLATFORMS` sets the platforms of the images,
+  `linux/<host architecture>` by default.
+- `OLM_DEV_CLUSTER_NAME` sets the name of the Kind cluster,
+  `klio.olm-dev` by default. It must contain a `.`. Pass the same value
+  to `olm:teardown`.
+- `OLM_DEV_KUBECONFIG_PATH` sets the path of the kubeconfig, relative to
+  `operator/`, `olm-dev-kubeconfig` by default. Pass the same value to
+  `olm:teardown`.
+
 ## CI
 
 The `olm` job in `.github/workflows/ci.yml` runs `task olm:test`,
