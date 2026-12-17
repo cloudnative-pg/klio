@@ -61,11 +61,13 @@ vars:
   # OLM images from. Defaults to ghcr.io in GitHub Actions, and to the local
   # registry of ci-machinery otherwise. olm:test does not use it: it always
   # pushes to and pulls from the ci-machinery local registry.
-  # Kind cluster olm:deploy-to-kind creates, and the kubeconfig it writes for
-  # it, relative to operator/. The name needs a '.' for Dagger's DNS.
-  OLM_DEV_CLUSTER_NAME: klio.olm-dev
-  OLM_DEV_KUBECONFIG_PATH: olm-dev-kubeconfig
   OLM_REGISTRY: '{{ if .OLM_REGISTRY }}{{ .OLM_REGISTRY }}{{ else if .GITHUB_ACTIONS }}ghcr.io/{{ .REGISTRY_OWNER }}{{ else }}{{ .OLM_LOCAL_REGISTRY_ADDRESS }}{{ end }}'
+  # Kind cluster olm:deploy-to-kind creates and olm:teardown removes. The name
+  # needs a '.' for Dagger's DNS.
+  OLM_DEV_CLUSTER_NAME: klio.olm-dev
+  # Where olm:deploy-to-kind writes the kubeconfig of that cluster, relative to
+  # operator/. The *-kubeconfig pattern is in .gitignore.
+  OLM_DEV_KUBECONFIG_PATH: olm-dev-kubeconfig
 
 tasks:
 
