@@ -1049,11 +1049,16 @@ tasks:
       Kind cluster OLM_DEV_CLUSTER_NAME with OLM installed, and installs the
       operator from a catalog holding only the bundle. Everything is left
       running, and a kubeconfig usable from the host is written to
-      operator/OLM_DEV_KUBECONFIG_PATH.
+      OLM_DEV_KUBECONFIG_PATH, relative to operator/.
 
-      Run olm:teardown to remove the cluster and the ci-machinery
-      infrastructure, also before deploying a new build: an operator that is
-      already installed is not upgraded.
+      Run it again to deploy a new build: the operator installed by a
+      previous run is removed first, and the cluster is reused. Run
+      olm:teardown to remove the cluster and the ci-machinery infrastructure.
+
+      Unlike olm:test, it does not validate the bundle nor run the scorecard
+      or the fruit tests, and it keeps whatever it created when a step fails,
+      so the cluster can be inspected. A failed run can be run again, or
+      cleaned up with olm:teardown.
 
       SKIP_CONTAINERS_BUILD=true skips building the operator and operand
       images: point OPERATOR_IMAGE and SIDECAR_IMAGE at images already pushed
@@ -1101,12 +1106,22 @@ tasks:
         vars:
           CLUSTER_NAME: '{{ .OLM_DEV_CLUSTER_NAME }}'
           KUBECONFIG_PATH: '{{ .KUBECONFIG_PATH }}'
+      # Install does not upgrade an operator that is already there, so remove
+      # the one a previous run installed. Nothing to remove on a new cluster.
+      - task: ci-machinery-olm:catalog:uninstall
+        vars:
+          WORKDIR: operator
+          KUBECONFIG_PATH: '{{ .KUBECONFIG_PATH }}'
+          PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
       - task: ci-machinery-olm:bundle:test-install
         vars:
           WORKDIR: operator
           KUBECONFIG_PATH: '{{ .KUBECONFIG_PATH }}'
           PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
           BUNDLE_IMAGE: '{{ .BUNDLE_IMAGE }}'
+          # A tag of its own for every run: the Kind node keeps the catalog
+          # image it pulled, and would reuse it for a rebuild of the same version.
+          CATALOG_IMAGE: '{{ .REGISTRY }}/{{ .BUNDLE_IMAGE_NAME }}:{{ .VERSION }}-catalog-{{ now | unixEpoch }}'
           PLATFORMS: '{{ .PLATFORMS }}'
           SKIP_DELETE: 'true'
       - task: ci-machinery-infra:export-kubeconfig
@@ -1115,9 +1130,26 @@ tasks:
           WORKDIR: operator
           KUBECONFIG_PATH: '{{ .OLM_DEV_KUBECONFIG_PATH }}'
           INTERNAL: 'false'
+      - |
+        case {{ .OLM_DEV_KUBECONFIG_PATH | shellQuote }} in
+          /*) kubeconfig={{ .OLM_DEV_KUBECONFIG_PATH | shellQuote }} ;;
+          *) kubeconfig="$PWD"/{{ .OLM_DEV_KUBECONFIG_PATH | shellQuote }} ;;
+        esac
+        printf 'The operator is installed on the Kind cluster %s. To use it, run:\n\n  export KUBECONFIG=%s\n' \
+          {{ .OLM_DEV_CLUSTER_NAME | shellQuote }} "${kubeconfig}"
 
   olm:teardown:
     desc: Remove the Kind cluster and the ci-machinery infrastructure created by olm:deploy-to-kind
+    summary: |
+      Deletes the Kind cluster OLM_DEV_CLUSTER_NAME and its kubeconfig,
+      OLM_DEV_KUBECONFIG_PATH relative to operator/, then the ci-machinery
+      infrastructure: the local registry, the Docker builder, the Dagger
+      engine and the Docker network. The infrastructure is shared with the
+      other projects that use the ci-machinery defaults. Passes if some of
+      it is already gone.
+
+      Pass the same OLM_DEV_CLUSTER_NAME and OLM_DEV_KUBECONFIG_PATH given to
+      olm:deploy-to-kind, if it got any.
     dir: operator
     cmds:
       - task: ci-machinery-infra:teardown-kind
