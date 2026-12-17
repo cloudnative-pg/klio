@@ -2,10 +2,11 @@
 sidebar_position: 3
 ---
 
-# Testing the OLM bundle
+# Testing and deploying the OLM bundle
 
 This guide explains how to build and test the Klio OLM (Operator
-Lifecycle Manager) bundle. The tasks come from
+Lifecycle Manager) bundle, and how to install the operator through OLM on
+a local Kind cluster to work with it. The tasks come from
 [`ci-machinery`](https://github.com/cloudnative-pg/ci-machinery),
 which `Taskfile.yml` includes twice, as `ci-machinery-infra` and
 `ci-machinery-olm`.
@@ -95,17 +96,30 @@ This command will, in order:
 - Start the local container registry, `registry.cnpg:5000`
 - Build and push the operator and operand images, render the OLM
   manifests, then generate the bundle and build and push its image
-- Create the Kind cluster `klio.olm-dev` with OLM installed, and install
-  the operator from a catalog holding only the bundle
+- Create the Kind cluster `klio.olm-dev` with OLM installed, or reuse it
+  if it exists
+- Remove the operator a previous run installed, if any, and install the
+  operator from a catalog holding only the bundle
 - Write the kubeconfig of the cluster to `operator/olm-dev-kubeconfig`
 
+It runs the same build and install steps as `olm:test`, but it doesn't
+validate the bundle, and it doesn't run `operator-sdk scorecard` or the
+fruit tests.
 The operator, the cluster and the `ci-machinery` infrastructure keep
-running:
+running, and the task prints the command to point `kubectl` at the
+cluster:
 
 ```bash
 export KUBECONFIG=operator/olm-dev-kubeconfig
 kubectl get csv -n operators
 ```
+
+To deploy a new build, run `task olm:deploy-to-kind` again. The cluster
+is reused and the operator is replaced.
+
+If a step fails, nothing is removed, so you can look at the cluster, for
+example at why a CSV didn't reach the `Succeeded` phase. Run the task
+again once fixed, or remove everything as described below.
 
 To remove everything, run:
 
@@ -113,12 +127,9 @@ To remove everything, run:
 task olm:teardown
 ```
 
-Run it also before deploying a new build: an operator that is already
-installed is not upgraded.
-
-The deployment shares the `ci-machinery` infrastructure with
-`olm:test`. Running `olm:test` while it is up removes the registry the
-cluster pulls from. Run `olm:teardown` and deploy again afterwards.
+The deployment shares the `ci-machinery` infrastructure with `olm:test`.
+Running `olm:test` while it is up removes the registry the cluster pulls
+from. Run `olm:teardown` and deploy again afterwards.
 
 ### Options
 
@@ -135,7 +146,8 @@ cluster pulls from. Run `olm:teardown` and deploy again afterwards.
   to `olm:teardown`.
 - `OLM_DEV_KUBECONFIG_PATH` sets the path of the kubeconfig, relative to
   `operator/`, `olm-dev-kubeconfig` by default. Pass the same value to
-  `olm:teardown`.
+  `olm:teardown`. The default is ignored by Git: a path that doesn't end
+  in `-kubeconfig` is not.
 
 ## CI
 
