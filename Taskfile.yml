@@ -924,6 +924,42 @@ tasks:
         printf '\n# OpenShift labels.\nLABEL com.redhat.openshift.versions="%s"\n' \
           '{{ .OPENSHIFT_VERSIONS }}' >> olm-bundle/bundle.Dockerfile
 
+  olm:bundle:build:
+    desc: Render the OLM manifests, generate the bundle and build and push its image
+    summary: |
+      Runs olm:kustomization, olm:bundle:generate and the bundle:image task of
+      ci-machinery, in this order, so the tasks that need a bundle image build it
+      the same way.
+
+      It leaves olm-manifests and olm-bundle in operator/ and does not remove
+      them: the caller defers their removal, as olm:test still needs
+      olm-bundle/bundle for the OperatorHub fruit tests after the image is built.
+    internal: true
+    requires:
+      vars:
+        - OPERATOR_IMAGE
+        - SIDECAR_IMAGE
+        - PACKAGE_NAME
+        - BUNDLE_REGISTRY
+        - BUNDLE_IMAGE_NAME
+        - BUNDLE_TAG
+    cmds:
+      - task: olm:kustomization
+        vars:
+          OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
+          SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
+      - task: olm:bundle:generate
+        vars:
+          PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
+          EXTRA_ARGS: '--use-image-digests'
+      - task: ci-machinery-olm:bundle:image
+        vars:
+          WORKDIR: operator
+          IMAGE_REGISTRY: '{{ .BUNDLE_REGISTRY }}'
+          IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
+          IMAGE_TAG: '{{ .BUNDLE_TAG }}'
+          PLATFORMS: '{{ .PLATFORMS }}'
+
   olm:test:
     desc: Run the OLM CI pipeline
     summary: |
@@ -963,21 +999,15 @@ tasks:
           TAG: '{{ .VERSION }}'
           PLATFORMS: '{{ .PLATFORMS }}'
       - defer: rm -rf olm-manifests
-      - task: olm:kustomization
+      - defer: rm -rf olm-bundle
+      - task: olm:bundle:build
         vars:
           OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
           SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
-      - defer: rm -rf olm-bundle
-      - task: olm:bundle:generate
-        vars:
           PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
-          EXTRA_ARGS: '--use-image-digests'
-      - task: ci-machinery-olm:bundle:image
-        vars:
-          WORKDIR: operator
-          IMAGE_REGISTRY: '{{ .REGISTRY }}'
-          IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
-          IMAGE_TAG: '{{ .BUNDLE_TAG }}'
+          BUNDLE_REGISTRY: '{{ .REGISTRY }}'
+          BUNDLE_IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
+          BUNDLE_TAG: '{{ .BUNDLE_TAG }}'
           PLATFORMS: '{{ .PLATFORMS }}'
       - task: ci-machinery-olm:bundle:validate
         vars:
@@ -1056,21 +1086,15 @@ tasks:
           TAG: '{{ .VERSION }}'
           PLATFORMS: '{{ .PLATFORMS }}'
       - defer: rm -rf olm-manifests
-      - task: olm:kustomization
+      - defer: rm -rf olm-bundle
+      - task: olm:bundle:build
         vars:
           OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
           SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
-      - defer: rm -rf olm-bundle
-      - task: olm:bundle:generate
-        vars:
           PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
-          EXTRA_ARGS: '--use-image-digests'
-      - task: ci-machinery-olm:bundle:image
-        vars:
-          WORKDIR: operator
-          IMAGE_REGISTRY: '{{ .REGISTRY }}'
-          IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
-          IMAGE_TAG: '{{ .BUNDLE_TAG }}'
+          BUNDLE_REGISTRY: '{{ .REGISTRY }}'
+          BUNDLE_IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
+          BUNDLE_TAG: '{{ .BUNDLE_TAG }}'
           PLATFORMS: '{{ .PLATFORMS }}'
       - defer: rm -f {{ .KUBECONFIG_PATH | shellQuote }}
       - task: olm:setup-kind-env
@@ -1156,21 +1180,15 @@ tasks:
     dir: operator
     cmds:
       - defer: rm -rf olm-manifests
-      - task: olm:kustomization
+      - defer: rm -rf olm-bundle
+      - task: olm:bundle:build
         vars:
           OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
           SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
-      - defer: rm -rf olm-bundle
-      - task: olm:bundle:generate
-        vars:
           PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
-          EXTRA_ARGS: '--use-image-digests'
-      - task: ci-machinery-olm:bundle:image
-        vars:
-          WORKDIR: operator
-          IMAGE_REGISTRY: '{{ .REGISTRY }}'
-          IMAGE_NAME: '{{ .PACKAGE_NAME }}'
-          IMAGE_TAG: '{{ .IMAGE_TAG }}-bundle'
+          BUNDLE_REGISTRY: '{{ .REGISTRY }}'
+          BUNDLE_IMAGE_NAME: '{{ .PACKAGE_NAME }}'
+          BUNDLE_TAG: '{{ .IMAGE_TAG }}-bundle'
           PLATFORMS: '{{ .PLATFORMS }}'
       - defer: rm -rf '{{ .CATALOG_DIR }}'
       - task: ci-machinery-olm:catalog:generate
