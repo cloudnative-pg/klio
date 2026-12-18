@@ -102,12 +102,8 @@ This command will, in order:
   operator from a catalog holding only the bundle
 - Write the kubeconfig of the cluster to `operator/olm-dev-kubeconfig`
 
-It runs the same build and install steps as `olm:test`, but it doesn't
-validate the bundle, and it doesn't run `operator-sdk scorecard` or the
-fruit tests.
 The operator, the cluster and the `ci-machinery` infrastructure keep
-running, and the task prints the command to point `kubectl` at the
-cluster:
+running:
 
 ```bash
 export KUBECONFIG=operator/olm-dev-kubeconfig
