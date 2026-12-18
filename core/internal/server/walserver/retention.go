@@ -172,8 +172,7 @@ func GetClusterRetentionPolicy(
 	walReader, err := repository.NewReader(conn, clusterName, retentionPolicyFileName, nil)
 	if err != nil {
 		// The file was never created: no policy has ever been set for this
-		// cluster (e.g. no backup has completed yet, so klio retention set
-		// was never called).
+		// cluster (e.g. its primary has not pushed one yet).
 		if errors.Is(err, os.ErrNotExist) {
 			return &grpc.RetentionPolicy{}, nil
 		}

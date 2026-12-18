@@ -33,6 +33,7 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	k8swait "k8s.io/apimachinery/pkg/util/wait"
+	k8sretry "k8s.io/client-go/util/retry"
 	"sigs.k8s.io/e2e-framework/klient/k8s/resources"
 	"sigs.k8s.io/e2e-framework/klient/wait"
 	"sigs.k8s.io/e2e-framework/pkg/envconf"
@@ -78,6 +79,9 @@ type RetentionFeature struct {
 	s3BucketName    string
 	s3Prefix        string
 	rustfsName      string
+
+	pluginConfiguration  *kliov1alpha1.PluginConfiguration
+	tier2KeepAfterUpdate int32
 }
 
 // RetentionFeatureConfig holds the configuration for creating a retention feature test.
@@ -115,6 +119,13 @@ type RetentionFeatureConfig struct {
 	// RustFSName is the name of the RustFS Deployment backing tier2, used to
 	// resolve its pod for on-disk WAL inspection.
 	RustFSName string
+	// PluginConfiguration is the cluster's PluginConfiguration, updated when
+	// Tier2KeepAfterUpdate is set.
+	PluginConfiguration *kliov1alpha1.PluginConfiguration
+	// Tier2KeepAfterUpdate, when positive, is the tier2 latest retention set
+	// on the PluginConfiguration once retention has converged. Tier2 must
+	// then converge to it without a new backup.
+	Tier2KeepAfterUpdate int32
 }
 
 // NewRetentionFeature creates a new RetentionFeature with the given configuration.
@@ -145,6 +156,9 @@ func NewRetentionFeature(config RetentionFeatureConfig) *RetentionFeature {
 		s3BucketName:    config.S3BucketName,
 		s3Prefix:        config.S3Prefix,
 		rustfsName:      config.RustFSName,
+
+		pluginConfiguration:  config.PluginConfiguration,
+		tier2KeepAfterUpdate: config.Tier2KeepAfterUpdate,
 	}
 }
 
@@ -256,10 +270,48 @@ func (f *RetentionFeature) Run() types.StepFunc {
 		require.NotEmpty(t, tier2Final, "no tier2 WAL files found for cluster %q after retention", f.clusterName)
 		t.Log("Tier2 WAL floor verified")
 
+		if f.tier2KeepAfterUpdate > 0 {
+			f.updateTier2Retention(ctx, t, r)
+		}
+
 		t.Log("Retention test completed: backup counts and WAL floors verified on both tiers")
 
 		return ctx
 	}
+}
+
+// updateTier2Retention sets the tier2 latest retention of the
+// PluginConfiguration to tier2KeepAfterUpdate and waits for tier2 to converge
+// to it without taking a new backup.
+func (f *RetentionFeature) updateTier2Retention(ctx context.Context, t *testing.T, r *resources.Resources) {
+	t.Helper()
+	require.NotNil(t, f.pluginConfiguration.Spec.Tier2, "PluginConfiguration %s has no tier2 section",
+		f.pluginConfiguration.Name)
+
+	t.Logf("Setting tier2 retention to latest %d on PluginConfiguration %s",
+		f.tier2KeepAfterUpdate, f.pluginConfiguration.Name)
+	err := k8sretry.RetryOnConflict(k8sretry.DefaultRetry, func() error {
+		var pluginConfiguration kliov1alpha1.PluginConfiguration
+		if err := r.Get(ctx, f.pluginConfiguration.Name, f.namespace, &pluginConfiguration); err != nil {
+			return err
+		}
+		pluginConfiguration.Spec.Tier2.RetentionPolicy = &kliov1alpha1.RetentionPolicy{
+			Latest: new(f.tier2KeepAfterUpdate),
+		}
+
+		return r.Update(ctx, &pluginConfiguration)
+	})
+	require.NoError(t, err, "failed to update PluginConfiguration %s", f.pluginConfiguration.Name)
+
+	t.Logf("Waiting for tier2 to converge to %d backup(s) without a new backup", f.tier2KeepAfterUpdate)
+	err = wait.For(
+		checkBackupCounts(r, f.namespace, f.klioServer.Name, f.tier1Keep, f.tier2KeepAfterUpdate),
+		wait.WithTimeout(f.convergeTimeout),
+		wait.WithInterval(f.checkInterval),
+	)
+	require.NoError(t, err, "backup counts did not converge to tier1=%d tier2=%d after the update",
+		f.tier1Keep, f.tier2KeepAfterUpdate)
+	t.Log("Tier2 retention update applied without a backup")
 }
 
 // backupMetadata is the subset of `klio admin list-backups` JSON output this

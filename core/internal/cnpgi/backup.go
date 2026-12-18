@@ -78,20 +78,11 @@ func (b backupServiceImplementation) Backup(
 	ctx, span := tracer.Start(ctx, opentelemetry.BackupSpan)
 	defer span.End()
 
-	// Step 1: get and apply the retention policies
 	var cluster cnpgv1.Cluster
 	if err := json.Unmarshal(request.GetClusterDefinition(), &cluster); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal cluster definition: %w", err)
 	}
 
-	if err := b.setRetentionPolicy(ctx); err != nil {
-		// Yes this is intentional. If we don't set the retention policies from
-		// the configuration file, it is not a major issue. We can continue with the backup.
-		// The eventual error will be logged into the setRetentionPolicy function
-		log.Error(err, "failed to set retention policy")
-	}
-
-	// Step 2: starting the backup
 	backupName := fmt.Sprintf("backup-%v", pgTime.ToCompactISO8601(time.Now()))
 	isPrimary := b.InstanceName == cluster.Status.CurrentPrimary
 
@@ -314,7 +305,9 @@ func (b backupServiceImplementation) runVerify(ctx context.Context, backupName s
 	return false, nil
 }
 
-func (b backupServiceImplementation) setRetentionPolicy(ctx context.Context) error {
+// setRetentionPolicy stores the retention policy of the given config file
+// on the Klio server, and logs the policy the server now applies.
+func setRetentionPolicy(ctx context.Context, configPath string) error {
 	contextLogger := log.FromContext(ctx)
 
 	klioPath, err := os.Executable()
@@ -326,7 +319,7 @@ func (b backupServiceImplementation) setRetentionPolicy(ctx context.Context) err
 	// from the config file (no separate flags): it always runs, and writes
 	// nil policies when the configuration has none configured.
 	klioArgs := []string{
-		"retention", "set", "--config", backupRepositoryConfigPath,
+		"retention", "set", "--config", configPath,
 	}
 
 	contextLogger.Info("Executing klio retention set", "args", klioArgs)
@@ -340,7 +333,7 @@ func (b backupServiceImplementation) setRetentionPolicy(ctx context.Context) err
 
 	contextLogger.Info("Executing klio retention get")
 	//nolint:gosec
-	cmd = exec.CommandContext(ctx, klioPath, "retention", "get", "--config", backupRepositoryConfigPath)
+	cmd = exec.CommandContext(ctx, klioPath, "retention", "get", "--config", configPath)
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = os.Stderr

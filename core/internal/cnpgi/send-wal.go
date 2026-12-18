@@ -51,7 +51,26 @@ type SendWalClusterReconciler struct {
 
 	// supervisor is the supervisor that is managing the send-wal process
 	supervisor *supervisor.Service
+
+	// retentionPolicyPushed is set once the primary has stored the
+	// retention policy of KlioConfigFile on the server
+	retentionPolicyPushed bool
+
+	// nextRetentionPolicyPush is the earliest time of the next push attempt
+	// after a failed one
+	nextRetentionPolicyPush time.Time
+
+	// setRetentionPolicy stores the retention policy of a config file on
+	// the server. Nil uses the setRetentionPolicy function.
+	setRetentionPolicy func(ctx context.Context, configPath string) error
 }
+
+// retentionPolicyRetryInterval is how long the primary waits before
+// retrying a failed retention policy push.
+const retentionPolicyRetryInterval = 30 * time.Second
+
+// retentionPolicyPushTimeout bounds a single retention policy push.
+const retentionPolicyPushTimeout = time.Minute
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *SendWalClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
@@ -135,13 +154,61 @@ func (r *SendWalClusterReconciler) Reconcile(
 
 	// if I'm a primary, my send-wal process need to be up
 	isPrimary := r.PodName == cluster.Status.CurrentPrimary
-	switch {
-	case isPrimary && !sendWALRunning:
-		return ctrl.Result{}, r.supervisor.EnsureProcessStarted(ctx)
 
-	case !isPrimary && sendWALRunning:
-		return ctrl.Result{}, r.supervisor.EnsureProcessStopped(ctx, ErrInstanceIsReplica)
+	sendWALErr := r.reconcileSendWAL(ctx, isPrimary, sendWALRunning)
+
+	var result reconcile.Result
+	if isPrimary {
+		result = r.ensureRetentionPolicyPushed(ctx)
 	}
 
-	return reconcile.Result{}, nil
+	return result, sendWALErr
+}
+
+// reconcileSendWAL runs the send-wal process on the primary only.
+func (r *SendWalClusterReconciler) reconcileSendWAL(ctx context.Context, isPrimary, running bool) error {
+	switch {
+	case isPrimary && !running:
+		return r.supervisor.EnsureProcessStarted(ctx)
+
+	case !isPrimary && running:
+		return r.supervisor.EnsureProcessStopped(ctx, ErrInstanceIsReplica)
+	}
+
+	return nil
+}
+
+// ensureRetentionPolicyPushed stores the retention policy of KlioConfigFile
+// on the server once per sidecar process. The config watcher restarts the
+// sidecar when the config changes, so this runs again for every new policy.
+// A failed push is retried no sooner than retentionPolicyRetryInterval, even
+// when Cluster changes trigger reconciles in between.
+func (r *SendWalClusterReconciler) ensureRetentionPolicyPushed(ctx context.Context) reconcile.Result {
+	if r.KlioConfigFile == "" || r.retentionPolicyPushed {
+		return reconcile.Result{}
+	}
+
+	if wait := time.Until(r.nextRetentionPolicyPush); wait > 0 {
+		return reconcile.Result{RequeueAfter: wait}
+	}
+
+	setPolicy := r.setRetentionPolicy
+	if setPolicy == nil {
+		setPolicy = setRetentionPolicy
+	}
+
+	pushCtx, cancel := context.WithTimeout(ctx, retentionPolicyPushTimeout)
+	defer cancel()
+
+	if err := setPolicy(pushCtx, r.KlioConfigFile); err != nil {
+		r.nextRetentionPolicyPush = time.Now().Add(retentionPolicyRetryInterval)
+		log.FromContext(ctx).Error(err, "Failed to push the retention policy, will retry",
+			"retryAfter", retentionPolicyRetryInterval)
+
+		return reconcile.Result{RequeueAfter: retentionPolicyRetryInterval}
+	}
+
+	r.retentionPolicyPushed = true
+
+	return reconcile.Result{}
 }
