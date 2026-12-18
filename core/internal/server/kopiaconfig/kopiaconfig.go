@@ -37,13 +37,11 @@ func CreateTier1KopiaConfigFile(ctx context.Context, fileName string, cfg *confi
 	}
 
 	if err := kopia.ConnectFileSystem(ctx, fileName, kopia.FSRepoOpts{
-		CommonRepoOpts: kopia.CommonRepoOpts{
-			KopiaBinary:        kopiaBinary,
-			EncryptionPassword: cfg.EncryptionKey,
-			PersistCredentials: true,
-			CacheDirectory:     cacheDir,
-		},
-		DataDirectory: cfg.Base.RepositoryDirectory,
+		KopiaBinary:        kopiaBinary,
+		EncryptionPassword: cfg.EncryptionKey,
+		PersistCredentials: true,
+		CacheDirectory:     cacheDir,
+		DataDirectory:      cfg.Base.RepositoryDirectory,
 	}); err != nil {
 		return fmt.Errorf("while connecting to Kopia repository: %w", err)
 	}
@@ -63,13 +61,11 @@ func CreateTier2KopiaConfigFile(ctx context.Context, fileName string, cfg *confi
 	}
 
 	if err := kopia.ConnectS3(ctx, fileName, kopia.S3RepoOpts{
-		CommonRepoOpts: kopia.CommonRepoOpts{
-			KopiaBinary:        kopiaBinary,
-			EncryptionPassword: cfg.EncryptionKey,
-			PersistCredentials: true,
-			CacheDirectory:     cacheDir,
-			ReadOnly:           readOnly,
-		},
+		KopiaBinary:        kopiaBinary,
+		EncryptionPassword: cfg.EncryptionKey,
+		PersistCredentials: true,
+		CacheDirectory:     cacheDir,
+		ReadOnly:           readOnly,
 		BucketName:         cfg.S3.BucketName,
 		Endpoint:           cfg.S3.Endpoint,
 		Region:             cfg.S3.Region,

@@ -26,10 +26,8 @@ import (
 
 func TestBuildConnectFSArgs(t *testing.T) {
 	baseOpts := FSRepoOpts{
-		CommonRepoOpts: CommonRepoOpts{
-			CacheDirectory: "/cache",
-		},
-		DataDirectory: "/data/repo",
+		CacheDirectory: "/cache",
+		DataDirectory:  "/data/repo",
 	}
 
 	t.Run("ReadOnly true includes --readonly", func(t *testing.T) {
