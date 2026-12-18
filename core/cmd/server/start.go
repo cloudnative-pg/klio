@@ -24,9 +24,9 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"uuid"
 
 	"github.com/cloudnative-pg/machinery/pkg/log"
-	"github.com/google/uuid"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
