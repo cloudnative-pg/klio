@@ -26,9 +26,7 @@ import (
 
 func TestBuildConnectRemoteArgs(t *testing.T) {
 	baseOpts := RemoteRepoOpts{
-		CommonRepoOpts: CommonRepoOpts{
-			CacheDirectory: "/cache",
-		},
+		CacheDirectory:   "/cache",
 		URL:              "https://kopia.example.com:51515",
 		ClientCertPath:   "/certs/client.crt",
 		ClientKeyPath:    "/certs/client.key",

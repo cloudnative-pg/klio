@@ -27,12 +27,10 @@ import (
 func TestBuildConnectS3Args(t *testing.T) {
 	baseOpts := func() S3RepoOpts {
 		return S3RepoOpts{
-			CommonRepoOpts: CommonRepoOpts{
-				CacheDirectory: "/cache",
-			},
-			BucketName: "my-bucket",
-			Endpoint:   "https://s3.example.com",
-			Prefix:     "backups",
+			CacheDirectory: "/cache",
+			BucketName:     "my-bucket",
+			Endpoint:       "https://s3.example.com",
+			Prefix:         "backups",
 		}
 	}
 
@@ -99,14 +97,12 @@ func TestBuildConnectS3Args(t *testing.T) {
 
 func TestBuildConnectS3ArgsBothFlags(t *testing.T) {
 	opts := S3RepoOpts{
-		CommonRepoOpts: CommonRepoOpts{
-			CacheDirectory:     "/cache",
-			ReadOnly:           true,
-			PersistCredentials: true,
-		},
-		BucketName: "my-bucket",
-		Endpoint:   "https://s3.example.com",
-		Prefix:     "backups",
+		CacheDirectory:     "/cache",
+		ReadOnly:           true,
+		PersistCredentials: true,
+		BucketName:         "my-bucket",
+		Endpoint:           "https://s3.example.com",
+		Prefix:             "backups",
 	}
 
 	args, err := buildConnectS3Args("/etc/kopia/config", opts)
@@ -124,12 +120,10 @@ func TestBuildConnectS3ArgsBothFlags(t *testing.T) {
 
 func TestBuildConnectS3ArgsInvalidEndpoint(t *testing.T) {
 	opts := S3RepoOpts{
-		CommonRepoOpts: CommonRepoOpts{
-			CacheDirectory: "/cache",
-		},
-		BucketName: "my-bucket",
-		Endpoint:   "://invalid",
-		Prefix:     "backups",
+		CacheDirectory: "/cache",
+		BucketName:     "my-bucket",
+		Endpoint:       "://invalid",
+		Prefix:         "backups",
 	}
 
 	_, err := buildConnectS3Args("/etc/kopia/config", opts)

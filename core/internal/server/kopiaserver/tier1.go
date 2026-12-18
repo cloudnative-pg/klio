@@ -67,12 +67,10 @@ func InitializeTier1(ctx context.Context, cfg *config.Tier1Config) error {
 	}
 
 	opts := kopia.FSRepoOpts{
-		CommonRepoOpts: kopia.CommonRepoOpts{
-			KopiaBinary:        kopiaBinary,
-			EncryptionPassword: cfg.EncryptionKey,
-			CacheDirectory:     cacheDir,
-		},
-		DataDirectory: cfg.Base.RepositoryDirectory,
+		KopiaBinary:        kopiaBinary,
+		EncryptionPassword: cfg.EncryptionKey,
+		CacheDirectory:     cacheDir,
+		DataDirectory:      cfg.Base.RepositoryDirectory,
 	}
 
 	if err := kopia.InitializeFilesystem(ctx, opts); err != nil {

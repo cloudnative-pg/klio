@@ -99,12 +99,10 @@ func ConnectTemporary(
 	walClient := klioGRPC.NewWALClient(conn)
 
 	return &TemporaryConnection{
-		Connection: Connection{
-			clientConfig:   clientConfig,
-			WALClient:      walClient,
-			grpcConnection: conn,
-		},
-		listener: listener,
+		clientConfig:   clientConfig,
+		WALClient:      walClient,
+		grpcConnection: conn,
+		listener:       listener,
 	}, nil
 }
 

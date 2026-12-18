@@ -58,12 +58,10 @@ func InitializeTier2(ctx context.Context, cfg *config.Tier2Config) error {
 	}
 
 	if err := kopia.InitializeS3(ctx, kopia.S3RepoOpts{
-		CommonRepoOpts: kopia.CommonRepoOpts{
-			KopiaBinary:        kopiaBinary,
-			EncryptionPassword: cfg.EncryptionKey,
-			PersistCredentials: false,
-			CacheDirectory:     cacheDir,
-		},
+		KopiaBinary:        kopiaBinary,
+		EncryptionPassword: cfg.EncryptionKey,
+		PersistCredentials: false,
+		CacheDirectory:     cacheDir,
 		BucketName:         cfg.S3.BucketName,
 		Endpoint:           cfg.S3.Endpoint,
 		Region:             cfg.S3.Region,

@@ -167,18 +167,16 @@ func connectToKopiaServer(
 	cacheDirectory := filepath.Join(os.TempDir(), "kopia-cache")
 
 	if err := kopia.ConnectRemote(ctx, configFile.Name(), kopia.RemoteRepoOpts{
-		CommonRepoOpts: kopia.CommonRepoOpts{
-			KopiaBinary:        kopiaBinary,
-			PersistCredentials: false,
-			CacheDirectory:     cacheDirectory,
-			ReadOnly:           readOnly,
-		},
-		URL:              kopiaURL,
-		ClientCertPath:   clientConfig.Base.ClientCertPath,
-		ClientKeyPath:    clientConfig.Base.ClientKeyPath,
-		ServerCertCAFile: clientConfig.Base.ServerCertPath,
-		Username:         userName,
-		Hostname:         certHostName,
+		KopiaBinary:        kopiaBinary,
+		PersistCredentials: false,
+		CacheDirectory:     cacheDirectory,
+		ReadOnly:           readOnly,
+		URL:                kopiaURL,
+		ClientCertPath:     clientConfig.Base.ClientCertPath,
+		ClientKeyPath:      clientConfig.Base.ClientKeyPath,
+		ServerCertCAFile:   clientConfig.Base.ServerCertPath,
+		Username:           userName,
+		Hostname:           certHostName,
 	}); err != nil {
 		return nil, fmt.Errorf("while executing Kopia command: %w", err)
 	}
