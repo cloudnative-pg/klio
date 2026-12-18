@@ -31,6 +31,7 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/kopia"
 	"github.com/cloudnative-pg/klio/core/internal/server"
 	"github.com/cloudnative-pg/klio/core/internal/server/kopiaconfig"
+	"github.com/cloudnative-pg/klio/core/internal/tier2"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -103,6 +104,7 @@ type tier2ConfigFiles struct {
 func setupTier2ConfigFiles(
 	ctx context.Context,
 	cfg *config.Tier2Config,
+	backend tier2.Backend,
 ) (*tier2ConfigFiles, func(), error) {
 	contextLogger := log.FromContext(ctx)
 
@@ -166,6 +168,7 @@ func setupTier2ConfigFiles(
 		ctx,
 		rwConfigFileName,
 		cfg,
+		backend,
 		false,
 	); err != nil {
 		cleanup()
@@ -176,6 +179,7 @@ func setupTier2ConfigFiles(
 		ctx,
 		roConfigFileName,
 		cfg,
+		backend,
 		true,
 	); err != nil {
 		cleanup()
@@ -211,6 +215,7 @@ func runServer(ctx context.Context, opts serverOpts) error {
 	}
 
 	var tier1ConfigFileName, tier2RWConfigFileName, tier2ROConfigFileName string
+	var tier2Backend tier2.Backend
 
 	// Configure tier1
 	if opts.tier1 {
@@ -260,7 +265,13 @@ func runServer(ctx context.Context, opts serverOpts) error {
 			return fmt.Errorf("tier 2 opts.cfg validation error: %w", err)
 		}
 
-		tier2Configs, tier2Cleanup, err := setupTier2ConfigFiles(ctx, &opts.cfg.Tier2)
+		var err error
+		tier2Backend, err = tier2.NewBackend(&opts.cfg.Tier2)
+		if err != nil {
+			return err
+		}
+
+		tier2Configs, tier2Cleanup, err := setupTier2ConfigFiles(ctx, &opts.cfg.Tier2, tier2Backend)
 		if err != nil {
 			return err
 		}
@@ -281,17 +292,18 @@ func runServer(ctx context.Context, opts serverOpts) error {
 			}
 		}
 
-		tier2 := suture.NewSimple("tier2")
-		tier2.Add(&server.Tier2KopiaServer{
+		tier2Supervisor := suture.NewSimple("tier2")
+		tier2Supervisor.Add(&server.Tier2KopiaServer{
 			Config:      opts.cfg,
 			KopiaConfig: tier2ROConfigFileName,
 			RunID:       opts.runID,
 			RunSecret:   opts.runSecret,
 		})
-		tier2.Add(&server.Tier2WALServer{
-			Config: opts.cfg,
+		tier2Supervisor.Add(&server.Tier2WALServer{
+			Config:  opts.cfg,
+			Backend: tier2Backend,
 		})
-		klio.Add(tier2)
+		klio.Add(tier2Supervisor)
 	}
 
 	// The backup consumer performs the post-backup processing (tier1
@@ -316,6 +328,7 @@ func runServer(ctx context.Context, opts serverOpts) error {
 			Config:               opts.cfg,
 			Tier1KopiaConfigFile: tier1ConfigFileName,
 			Tier2KopiaConfigFile: tier2RWConfigFileName,
+			Tier2Backend:         tier2Backend,
 			QueueURL:             queueURL,
 			RunID:                opts.runID,
 			RunSecret:            opts.runSecret,
@@ -325,6 +338,7 @@ func runServer(ctx context.Context, opts serverOpts) error {
 		if opts.tier2 {
 			postBackup.Add(&server.Tier2WALConsumer{
 				Config:   opts.cfg,
+				Backend:  tier2Backend,
 				QueueURL: queueURL,
 			})
 		}

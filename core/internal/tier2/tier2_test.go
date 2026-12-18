@@ -21,231 +21,47 @@ package tier2
 
 import (
 	"context"
+	"slices"
 	"testing"
 
-	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/spf13/afero"
 
+	"github.com/cloudnative-pg/klio/core/internal/kopia"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
-type clientVerifier struct {
-	region              string
-	endpoint            string
-	expectPathStyle     bool
-	accessKeyID         string
-	secretAccessKey     string
-	sessionToken        string
-	checkCredentials    bool
-	endpointShouldBeNil bool
+// fakeBackend records the directories it is asked to connect to.
+type fakeBackend struct {
+	directories []string
 }
 
-//nolint:cyclop // Test helper with many verification checks
-func verifyClient(ctx context.Context, t *testing.T, client *s3.Client, v clientVerifier) {
-	t.Helper()
-
-	opts := client.Options()
-
-	// Verify region if specified
-	if v.region != "" && opts.Region != v.region {
-		t.Errorf("Expected region %q, got %q", v.region, opts.Region)
-	}
-
-	// Verify endpoint
-	if v.endpointShouldBeNil {
-		if opts.BaseEndpoint != nil {
-			t.Errorf("Expected endpoint to be nil, got %v", *opts.BaseEndpoint)
-		}
-	} else if v.endpoint != "" {
-		if opts.BaseEndpoint == nil || *opts.BaseEndpoint != v.endpoint {
-			t.Errorf("Expected endpoint %q, got %v", v.endpoint, opts.BaseEndpoint)
-		}
-	}
-
-	// Verify path style
-	if opts.UsePathStyle != v.expectPathStyle {
-		t.Errorf("Expected UsePathStyle=%v, got %v", v.expectPathStyle, opts.UsePathStyle)
-	}
-
-	// Verify credentials if requested
-	if v.checkCredentials {
-		creds, err := opts.Credentials.Retrieve(ctx)
-		if err != nil {
-			t.Fatalf("Failed to retrieve credentials: %v", err)
-		}
-
-		if v.accessKeyID != "" && creds.AccessKeyID != v.accessKeyID {
-			t.Errorf("Expected AccessKeyID %q, got %q", v.accessKeyID, creds.AccessKeyID)
-		}
-
-		if v.secretAccessKey != "" && creds.SecretAccessKey != v.secretAccessKey {
-			t.Errorf("Expected SecretAccessKey %q, got %q", v.secretAccessKey, creds.SecretAccessKey)
-		}
-
-		if v.sessionToken != "" && creds.SessionToken != v.sessionToken {
-			t.Errorf("Expected SessionToken %q, got %q", v.sessionToken, creds.SessionToken)
-		}
-	}
+func (f *fakeBackend) InitializeKopiaRepository(context.Context, kopia.CommonRepoOpts) error {
+	return nil
 }
 
-func TestCreateAWSS3Client(t *testing.T) {
-	tests := []struct {
-		name     string
-		cfg      config.Tier2Config
-		verifier clientVerifier
-	}{
-		{
-			name: "Explicit credentials with endpoint",
-			cfg: config.Tier2Config{
-				//nolint:gosec // keys are examples and not an issue
-				S3: config.S3Configuration{
-					BucketName:      "test-bucket",
-					Region:          "us-east-1",
-					Endpoint:        "https://s3.us-east-1.amazonaws.com",
-					AccessKeyID:     "AKIAIOSFODNN7EXAMPLE",
-					SecretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-				},
-			},
+func (f *fakeBackend) ConnectKopiaRepository(context.Context, string, kopia.CommonRepoOpts) error {
+	return nil
+}
 
-			//nolint:gosec // keys are examples and not an issue
-			verifier: clientVerifier{
-				region:           "us-east-1",
-				endpoint:         "https://s3.us-east-1.amazonaws.com",
-				expectPathStyle:  true,
-				accessKeyID:      "AKIAIOSFODNN7EXAMPLE",
-				secretAccessKey:  "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-				checkCredentials: true,
-			},
-		},
-		{
-			name: "IAM role without credentials",
-			cfg: config.Tier2Config{
-				S3: config.S3Configuration{
-					BucketName: "test-bucket",
-					Region:     "us-east-1",
-				},
-			},
-			verifier: clientVerifier{
-				region:              "us-east-1",
-				expectPathStyle:     false,
-				endpointShouldBeNil: true,
-			},
-		},
-		{
-			name: "Session token with credentials",
-			cfg: config.Tier2Config{
-				//nolint:gosec // keys are examples and not an issue
-				S3: config.S3Configuration{
-					BucketName:      "test-bucket",
-					Region:          "us-east-1",
-					AccessKeyID:     "AKIAIOSFODNN7EXAMPLE",
-					SecretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-					SessionToken:    "session-token-example",
-				},
-			},
+func (f *fakeBackend) Connect(_ context.Context, directory string) (afero.Fs, error) {
+	f.directories = append(f.directories, directory)
+	return afero.NewMemMapFs(), nil
+}
 
-			//nolint:gosec // keys are examples and not an issue
-			verifier: clientVerifier{
-				region:           "us-east-1",
-				accessKeyID:      "AKIAIOSFODNN7EXAMPLE",
-				secretAccessKey:  "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-				sessionToken:     "session-token-example",
-				checkCredentials: true,
-			},
-		},
-		{
-			name: "Explicit credentials without endpoint",
-			cfg: config.Tier2Config{
-				//nolint:gosec // keys are examples and not an issue
-				S3: config.S3Configuration{
-					BucketName:      "test-bucket",
-					Region:          "us-east-1",
-					AccessKeyID:     "AKIAIOSFODNN7EXAMPLE",
-					SecretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-				},
-			},
+func TestConnectUsesGivenBackend(t *testing.T) {
+	ctx := context.Background()
+	backend := &fakeBackend{}
 
-			//nolint:gosec // keys are examples and not an issue
-			verifier: clientVerifier{
-				region:              "us-east-1",
-				expectPathStyle:     false,
-				endpointShouldBeNil: true,
-				accessKeyID:         "AKIAIOSFODNN7EXAMPLE",
-				secretAccessKey:     "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-				checkCredentials:    true,
-			},
-		},
-		{
-			name: "Without region - uses SDK defaults",
-			cfg: config.Tier2Config{
-				//nolint:gosec // keys are examples and not an issue
-				S3: config.S3Configuration{
-					BucketName:      "test-bucket",
-					AccessKeyID:     "AKIAIOSFODNN7EXAMPLE",
-					SecretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-				},
-			},
-
-			//nolint:gosec // keys are examples and not an issue
-			verifier: clientVerifier{
-				region:              "",
-				expectPathStyle:     false,
-				endpointShouldBeNil: true,
-				accessKeyID:         "AKIAIOSFODNN7EXAMPLE",
-				secretAccessKey:     "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-				checkCredentials:    true,
-			},
-		},
-		{
-			name: "S3-compatible storage with explicit credentials",
-			cfg: config.Tier2Config{
-				S3: config.S3Configuration{
-					BucketName:      "bucket",
-					Region:          "us-east-1",
-					Endpoint:        "https://s3-compatible.example.com",
-					AccessKeyID:     "AKIA...",
-					SecretAccessKey: "secret",
-				},
-			},
-			verifier: clientVerifier{
-				region:           "us-east-1",
-				endpoint:         "https://s3-compatible.example.com",
-				expectPathStyle:  true,
-				accessKeyID:      "AKIA...",
-				secretAccessKey:  "secret",
-				checkCredentials: true,
-			},
-		},
-		{
-			name: "IAM role with custom endpoint",
-			cfg: config.Tier2Config{
-				S3: config.S3Configuration{
-					BucketName: "bucket",
-					Region:     "us-east-1",
-					Endpoint:   "https://custom-s3.example.com",
-				},
-			},
-			verifier: clientVerifier{
-				region:          "us-east-1",
-				endpoint:        "https://custom-s3.example.com",
-				expectPathStyle: true,
-			},
-		},
+	if _, err := ConnectBase(ctx, backend); err != nil {
+		t.Fatalf("ConnectBase() error = %v, want nil", err)
+	}
+	if _, err := ConnectWAL(ctx, backend); err != nil {
+		t.Fatalf("ConnectWAL() error = %v, want nil", err)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			client, err := CreateAWSS3Client(ctx, &tt.cfg)
-			if err != nil {
-				t.Fatalf("CreateAWSS3Client failed: %v", err)
-			}
-
-			if client == nil {
-				t.Fatal("Expected client to be non-nil")
-			}
-
-			verifyClient(ctx, t, client, tt.verifier)
-		})
+	want := []string{baseDirectory, walDirectory}
+	if !slices.Equal(backend.directories, want) {
+		t.Errorf("connected directories = %v, want %v", backend.directories, want)
 	}
 }
 
@@ -282,7 +98,7 @@ func TestConnectBase(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			fs, err := ConnectBase(ctx, &tt.cfg)
+			fs, err := ConnectBase(ctx, &s3Backend{cfg: tt.cfg.S3})
 			if err != nil {
 				t.Fatalf("ConnectBase failed: %v", err)
 			}
@@ -327,13 +143,55 @@ func TestConnectWAL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			fs, err := ConnectWAL(ctx, &tt.cfg)
+			fs, err := ConnectWAL(ctx, &s3Backend{cfg: tt.cfg.S3})
 			if err != nil {
 				t.Fatalf("ConnectWAL failed: %v", err)
 			}
 
 			if fs == nil {
 				t.Fatal("Expected fs to be non-nil")
+			}
+		})
+	}
+}
+
+func TestS3BackendDirectoryLayout(t *testing.T) {
+	tests := []struct {
+		name     string
+		prefix   string
+		connect  func(context.Context, Backend) (afero.Fs, error)
+		wantPath string
+	}{
+		{"Base with prefix", "test-prefix", ConnectBase, "test-prefix/base/file"},
+		{"WAL with prefix", "test-prefix", ConnectWAL, "test-prefix/wals/file"},
+		{"Base without prefix", "", ConnectBase, "base/file"},
+		{"WAL without prefix", "", ConnectWAL, "wals/file"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			backend := &s3Backend{cfg: config.S3Configuration{
+				BucketName: "test-bucket",
+				Region:     "us-east-1",
+				Prefix:     tt.prefix,
+			}}
+
+			fs, err := tt.connect(context.Background(), backend)
+			if err != nil {
+				t.Fatalf("connect error = %v, want nil", err)
+			}
+
+			basePathFs, ok := fs.(*afero.BasePathFs)
+			if !ok {
+				t.Fatalf("connect returned %T, want *afero.BasePathFs", fs)
+			}
+
+			got, err := basePathFs.RealPath("file")
+			if err != nil {
+				t.Fatalf("RealPath() error = %v, want nil", err)
+			}
+			if got != tt.wantPath {
+				t.Errorf("RealPath() = %q, want %q", got, tt.wantPath)
 			}
 		})
 	}
