@@ -1055,10 +1055,9 @@ tasks:
       previous run is removed first, and the cluster is reused. Run
       olm:teardown to remove the cluster and the ci-machinery infrastructure.
 
-      Unlike olm:test, it does not validate the bundle nor run the scorecard
-      or the fruit tests, and it keeps whatever it created when a step fails,
-      so the cluster can be inspected. A failed run can be run again, or
-      cleaned up with olm:teardown.
+      When a step fails, whatever it created is kept, so the cluster can be
+      inspected. A failed run can be run again, or cleaned up with
+      olm:teardown.
 
       SKIP_CONTAINERS_BUILD=true skips building the operator and operand
       images: point OPERATOR_IMAGE and SIDECAR_IMAGE at images already pushed
@@ -1130,13 +1129,6 @@ tasks:
           WORKDIR: operator
           KUBECONFIG_PATH: '{{ .OLM_DEV_KUBECONFIG_PATH }}'
           INTERNAL: 'false'
-      - |
-        case {{ .OLM_DEV_KUBECONFIG_PATH | shellQuote }} in
-          /*) kubeconfig={{ .OLM_DEV_KUBECONFIG_PATH | shellQuote }} ;;
-          *) kubeconfig="$PWD"/{{ .OLM_DEV_KUBECONFIG_PATH | shellQuote }} ;;
-        esac
-        printf 'The operator is installed on the Kind cluster %s. To use it, run:\n\n  export KUBECONFIG=%s\n' \
-          {{ .OLM_DEV_CLUSTER_NAME | shellQuote }} "${kubeconfig}"
 
   olm:teardown:
     desc: Remove the Kind cluster and the ci-machinery infrastructure created by olm:deploy-to-kind
