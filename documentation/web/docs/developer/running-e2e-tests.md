@@ -167,7 +167,8 @@ The E2E tests are located in `operator/test/e2e/` and include:
    - `LatestRetention`: with `latest: 1` on tier1 and `latest: 2` on tier2,
     verifies both tiers converge to their configured backup count and
     that each tier's oldest remaining WAL segment matches what its
-    surviving backups require
+    surviving backups require. It then lowers tier2 to `latest: 1` on the
+    `PluginConfiguration` and verifies tier2 converges without a new backup
    - `RelayTighterTier2Retention`: with a tier2 `latest` tighter than
     tier1's (`latest: 2` on tier1, `latest: 1` on tier2), verifies that
     the relay does not copy back the backups that tier2 retention
