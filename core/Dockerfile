@@ -3,7 +3,7 @@
 ARG BASE_IMAGE=debian:13.8-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # renovate: datasource=git-refs depName=kopia lookupName=https://github.com/cloudnative-pg/kopia currentValue=klio
-ARG KOPIA_SHA=6d9d6e702ab4a7fc81aa87a8606f0e71919af096
+ARG KOPIA_SHA=6e517e2eb3c7c71cb9e61bb4bea699a25d4bec2d
 
 # Build Kopia on the host platform for the target platform
 FROM --platform=${BUILDPLATFORM} golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS builder
