@@ -6,7 +6,7 @@ ARG BASE_IMAGE=debian:13.8-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b7
 ARG KOPIA_SHA=6e517e2eb3c7c71cb9e61bb4bea699a25d4bec2d
 
 # Build Kopia on the host platform for the target platform
-FROM --platform=${BUILDPLATFORM} golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS builder
+FROM --platform=${BUILDPLATFORM} golang:1.27.5@sha256:4e7a11d248b16260caa034237b6215aeafa85cb8014fd8617b09f3456fd332ad AS builder
 
 ARG TARGETOS
 ARG TARGETARCH
