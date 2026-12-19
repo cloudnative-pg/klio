@@ -15,8 +15,7 @@ see the [Helm chart page](helm_chart.mdx#upgrades).
 
 The operator now adds a startup probe to the Klio server container. The probe
 runs `klio server healthcheck`, a command that images up to 0.1.2 do not
-have. With an older image, the probe never succeeds, and Kubernetes restarts
-the server container every 3 minutes.
+have.
 
 Set `spec.image` of each `Server` to the matching Klio image when you upgrade
 the operator. Upgrading the operator also restarts every Klio server once,

@@ -1141,6 +1141,38 @@ func TestSidecarSecurityContext(t *testing.T) {
 	})
 }
 
+// TestSidecarStartupProbe asserts that the sidecar always gets the Klio
+// startup probe, even when the PluginConfiguration container sets its own.
+func TestSidecarStartupProbe(t *testing.T) {
+	customProbe := &corev1.Probe{
+		Exec: &corev1.ExecAction{Command: []string{"true"}},
+	}
+
+	testCases := []struct {
+		name  string
+		probe *corev1.Probe
+		want  *corev1.Probe
+	}{
+		{name: "default", want: sidecarStartupProbe()},
+		{name: "user probe is replaced", probe: customProbe, want: sidecarStartupProbe()},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			clusterPC := &kliov1alpha1.PluginConfiguration{
+				Spec: kliov1alpha1.PluginConfigurationSpec{
+					Containers: []corev1.Container{
+						{Name: KlioPluginContainerName, StartupProbe: tc.probe},
+					},
+				},
+			}
+
+			sidecar := buildInstanceSidecarTemplate(testPodName, &cnpgv1.Cluster{}, clusterPC, true)
+			assert.Equal(t, tc.want, sidecar.StartupProbe)
+		})
+	}
+}
+
 // TestBootstrapSidecar covers the sidecar injected while a cluster bootstraps
 // from a Klio backup. It must be the same klio-plugin sidecar used afterwards,
 // so a backup requested during recovery finds the backup capability (#268).

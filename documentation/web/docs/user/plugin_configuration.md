@@ -665,6 +665,7 @@ following merge behavior:
    overriding any value you set for these fields:
    - Container `name` (`klio-plugin`)
    - Container `args` (the command arguments needed for operation)
+   - Container `startupProbe`
    - `CONTAINER_NAME` environment variable
 1. **Your customizations are preserved**: All other fields you define remain
    intact
