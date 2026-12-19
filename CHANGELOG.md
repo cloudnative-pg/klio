@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.0](https://github.com/cloudnative-pg/klio/compare/v0.1.2...v0.2.0) (2026-12-19)
+
+
+### Features
+
+* **server,operator:** Add a startup probe to the Klio server ([#816](https://github.com/cloudnative-pg/klio/issues/816)) ([@fcanovai](https://github.com/fcanovai)) ([e05807e](https://github.com/cloudnative-pg/klio/commit/e05807e989504b8d1c3f940f039f814f966e51b9))
+
+
+### Bug Fixes
+
+* **core:** Drop redundant embedded types in struct literals ([@gabriele-wolfox](https://github.com/gabriele-wolfox)) ([b1de4c1](https://github.com/cloudnative-pg/klio/commit/b1de4c1b57ea1f68ddbca6f713b48d28612311b2))
+* **deps:** Update all non-major go dependencies ([@renovate](https://github.com/renovate)[bot]) ([fc8e338](https://github.com/cloudnative-pg/klio/commit/fc8e338fcf1371841ff36264730b259a67c6f383))
+* **deps:** Update all non-major go dependencies ([@renovate](https://github.com/renovate)[bot]) ([2200472](https://github.com/cloudnative-pg/klio/commit/2200472dbf9c5da6da73a24f8d447baac38f7aca))
+* **deps:** Update all non-major go dependencies ([@renovate](https://github.com/renovate)[bot]) ([6b6ed91](https://github.com/cloudnative-pg/klio/commit/6b6ed917b27d9e6a534f81b83ca9ceb9d5a276d5))
+* **deps:** Update github.com/cloudnative-pg/cloudnative-pg/tests digest to 3f8b6f0 ([@renovate](https://github.com/renovate)[bot]) ([204d2c3](https://github.com/cloudnative-pg/klio/commit/204d2c3d4d963d06675e164e4fb04f40d74cda22))
+
 ## [0.1.2](https://github.com/cloudnative-pg/klio/compare/v0.1.1...v0.1.2) (2026-12-14)
 
 
