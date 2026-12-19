@@ -9,7 +9,7 @@ This page lists version-specific changes that may require
 manual action when upgrading Klio. For the generic upgrade procedure,
 see the [Helm chart page](helm_chart.mdx#upgrades).
 
-## Upgrading from 0.1.2
+## 0.1.2 to 0.2.0
 
 ### Upgrade the Server image with the operator
 
@@ -21,6 +21,17 @@ the server container every 3 minutes.
 Set `spec.image` of each `Server` to the matching Klio image when you upgrade
 the operator. Upgrading the operator also restarts every Klio server once,
 because the probe changes the server `StatefulSet`.
+
+### Per-cluster queue processing
+
+Klio now processes WAL and backup tasks independently for each cluster.
+A slow or failing task no longer delays other clusters. Backups of the
+same cluster still run one at a time.
+
+On the first startup after the upgrade, Klio keeps pending tasks and
+automatically retries tasks in both dead-letter queues. These tasks
+disappear from `list-failed` during replay and return only if they exhaust
+their retries again. No manual action is required.
 
 ## 0.0.21 to 0.1.0
 

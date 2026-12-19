@@ -117,21 +117,13 @@ func newDLQTestConn(t *testing.T) (*Conn, jetstream.JetStream) {
 // counted once, on its last delivery.
 func TestDLQCapturedCountsATaskFailingItsLastAttempt(t *testing.T) {
 	reader := setupDLQTestMeter(t)
-	conn, js := newDLQTestConn(t)
+	conn, _ := newDLQTestConn(t)
 	ctx := t.Context()
 
 	// Shrink the attempt budget of the WAL consumer, so the task is
 	// dead-lettered in a fraction of a second instead of after the
 	// production backoff schedule.
-	_, err := js.UpdateConsumer(ctx, klioWalStreamName, jetstream.ConsumerConfig{
-		Name:          klioWalConsumerName,
-		Durable:       klioWalConsumerName,
-		AckPolicy:     jetstream.AckExplicitPolicy,
-		MaxAckPending: 1,
-		MaxDeliver:    2,
-		AckWait:       200 * time.Millisecond,
-	})
-	require.NoError(t, err)
+	fastConsumers(conn, 2)
 
 	go func() {
 		_ = conn.ConsumeWALReceivedMessages(ctx, func(context.Context, *WALTask) error {
