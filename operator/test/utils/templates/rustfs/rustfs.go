@@ -35,7 +35,7 @@ const (
 	// RustFSImage is the RustFS container image.
 	//nolint:godot
 	// renovate image: datasource=docker depName=rustfs/rustfs versioning=docker
-	RustFSImage = "rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
+	RustFSImage = "rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620"
 
 	// BusyboxImage is the busybox container image used for init containers.
 	//nolint:godot
