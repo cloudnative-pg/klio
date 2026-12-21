@@ -25,6 +25,7 @@ import (
 
 	"github.com/spf13/afero"
 
+	"github.com/cloudnative-pg/klio/core/internal/tier2"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -114,7 +115,12 @@ func TestInitializeTier2CreatesDirectories(t *testing.T) {
 	cfg := newTestServerConfig()
 	fs := afero.NewMemMapFs()
 
-	_ = initializeTier2(context.Background(), fs, cfg)
+	backend, err := tier2.NewBackend(&cfg.Tier2)
+	if err != nil {
+		t.Fatalf("NewBackend() error = %v, want nil", err)
+	}
+
+	_ = initializeTier2(context.Background(), fs, cfg, backend)
 
 	assertDirExists(t, fs, cfg.Tier2.CacheDirectory)
 	assertDirNotExists(t, fs, cfg.QueueDirectory)

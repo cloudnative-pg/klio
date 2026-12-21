@@ -85,7 +85,9 @@ func setupTier1KopiaConfig(ctx context.Context, configFile string, cfg *config.T
 
 type serverOpts struct {
 	tier1 bool
-	tier2 bool
+
+	// tier2Backend is the tier 2 storage backend, nil when tier 2 is disabled.
+	tier2Backend tier2.Backend
 
 	fs              afero.Fs
 	cfg             *config.ServerConfig
@@ -215,7 +217,6 @@ func runServer(ctx context.Context, opts serverOpts) error {
 	}
 
 	var tier1ConfigFileName, tier2RWConfigFileName, tier2ROConfigFileName string
-	var tier2Backend tier2.Backend
 
 	// Configure tier1
 	if opts.tier1 {
@@ -260,18 +261,12 @@ func runServer(ctx context.Context, opts serverOpts) error {
 
 	// Configure tier2
 	//nolint:nestif
-	if opts.tier2 {
+	if opts.tier2Backend != nil {
 		if err := opts.cfg.RequireTier2(); err != nil {
 			return fmt.Errorf("tier 2 opts.cfg validation error: %w", err)
 		}
 
-		var err error
-		tier2Backend, err = tier2.NewBackend(&opts.cfg.Tier2)
-		if err != nil {
-			return err
-		}
-
-		tier2Configs, tier2Cleanup, err := setupTier2ConfigFiles(ctx, &opts.cfg.Tier2, tier2Backend)
+		tier2Configs, tier2Cleanup, err := setupTier2ConfigFiles(ctx, &opts.cfg.Tier2, opts.tier2Backend)
 		if err != nil {
 			return err
 		}
@@ -301,7 +296,7 @@ func runServer(ctx context.Context, opts serverOpts) error {
 		})
 		tier2Supervisor.Add(&server.Tier2WALServer{
 			Config:  opts.cfg,
-			Backend: tier2Backend,
+			Backend: opts.tier2Backend,
 		})
 		klio.Add(tier2Supervisor)
 	}
@@ -328,17 +323,17 @@ func runServer(ctx context.Context, opts serverOpts) error {
 			Config:               opts.cfg,
 			Tier1KopiaConfigFile: tier1ConfigFileName,
 			Tier2KopiaConfigFile: tier2RWConfigFileName,
-			Tier2Backend:         tier2Backend,
+			Tier2Backend:         opts.tier2Backend,
 			QueueURL:             queueURL,
 			RunID:                opts.runID,
 			RunSecret:            opts.runSecret,
 		})
 
 		// The WAL relay to tier2 only makes sense when tier2 is configured.
-		if opts.tier2 {
+		if opts.tier2Backend != nil {
 			postBackup.Add(&server.Tier2WALConsumer{
 				Config:   opts.cfg,
-				Backend:  tier2Backend,
+				Backend:  opts.tier2Backend,
 				QueueURL: queueURL,
 			})
 		}
