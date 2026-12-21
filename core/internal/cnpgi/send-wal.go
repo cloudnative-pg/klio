@@ -52,12 +52,8 @@ type SendWalClusterReconciler struct {
 	// supervisor is the supervisor that is managing the send-wal process
 	supervisor *supervisor.Service
 
-	// retentionPolicyPushed is set once the primary has stored the
-	// retention policy of KlioConfigFile on the server
-	retentionPolicyPushed bool
-
-	// nextRetentionPolicyPush is the earliest time of the next push attempt
-	// after a failed one
+	// nextRetentionPolicyPush is the earliest time of the next retention
+	// policy push
 	nextRetentionPolicyPush time.Time
 
 	// setRetentionPolicy stores the retention policy of a config file on
@@ -68,6 +64,10 @@ type SendWalClusterReconciler struct {
 // retentionPolicyRetryInterval is how long the primary waits before
 // retrying a failed retention policy push.
 const retentionPolicyRetryInterval = 30 * time.Second
+
+// retentionPolicyRefreshInterval is how often the primary pushes the
+// retention policy again, so the server gets it back if it loses it.
+const retentionPolicyRefreshInterval = 30 * time.Minute
 
 // retentionPolicyPushTimeout bounds a single retention policy push.
 const retentionPolicyPushTimeout = time.Minute
@@ -179,12 +179,13 @@ func (r *SendWalClusterReconciler) reconcileSendWAL(ctx context.Context, isPrima
 }
 
 // ensureRetentionPolicyPushed stores the retention policy of KlioConfigFile
-// on the server once per sidecar process. The config watcher restarts the
-// sidecar when the config changes, so this runs again for every new policy.
-// A failed push is retried no sooner than retentionPolicyRetryInterval, even
-// when Cluster changes trigger reconciles in between.
+// on the server, and again every retentionPolicyRefreshInterval. The config
+// watcher restarts the sidecar when the config changes, so a new policy is
+// pushed right away. A failed push is retried no sooner than
+// retentionPolicyRetryInterval, even when Cluster changes trigger reconciles
+// in between.
 func (r *SendWalClusterReconciler) ensureRetentionPolicyPushed(ctx context.Context) reconcile.Result {
-	if r.KlioConfigFile == "" || r.retentionPolicyPushed {
+	if r.KlioConfigFile == "" {
 		return reconcile.Result{}
 	}
 
@@ -208,7 +209,7 @@ func (r *SendWalClusterReconciler) ensureRetentionPolicyPushed(ctx context.Conte
 		return reconcile.Result{RequeueAfter: retentionPolicyRetryInterval}
 	}
 
-	r.retentionPolicyPushed = true
+	r.nextRetentionPolicyPush = time.Now().Add(retentionPolicyRefreshInterval)
 
-	return reconcile.Result{}
+	return reconcile.Result{RequeueAfter: retentionPolicyRefreshInterval}
 }

@@ -39,7 +39,7 @@ import (
 
 var errTestPush = errors.New("server unreachable")
 
-func TestEnsureRetentionPolicyPushedOnce(t *testing.T) {
+func TestEnsureRetentionPolicyPushedPeriodically(t *testing.T) {
 	var calls []string
 	r := &SendWalClusterReconciler{
 		KlioConfigFile: "/config/klio-archive",
@@ -49,9 +49,19 @@ func TestEnsureRetentionPolicyPushedOnce(t *testing.T) {
 		},
 	}
 
-	assert.Zero(t, r.ensureRetentionPolicyPushed(t.Context()))
-	assert.Zero(t, r.ensureRetentionPolicyPushed(t.Context()))
+	result := r.ensureRetentionPolicyPushed(t.Context())
+	assert.Equal(t, retentionPolicyRefreshInterval, result.RequeueAfter)
+
+	// A reconcile before the refresh interval elapses does not push again.
+	result = r.ensureRetentionPolicyPushed(t.Context())
+	assert.Positive(t, result.RequeueAfter)
+	assert.LessOrEqual(t, result.RequeueAfter, retentionPolicyRefreshInterval)
 	assert.Equal(t, []string{"/config/klio-archive"}, calls)
+
+	r.nextRetentionPolicyPush = time.Time{}
+	result = r.ensureRetentionPolicyPushed(t.Context())
+	assert.Equal(t, retentionPolicyRefreshInterval, result.RequeueAfter)
+	assert.Len(t, calls, 2)
 }
 
 func TestEnsureRetentionPolicyPushedRetries(t *testing.T) {
@@ -76,8 +86,8 @@ func TestEnsureRetentionPolicyPushedRetries(t *testing.T) {
 
 	err = nil
 	r.nextRetentionPolicyPush = time.Time{}
-	assert.Zero(t, r.ensureRetentionPolicyPushed(t.Context()))
-	assert.Zero(t, r.ensureRetentionPolicyPushed(t.Context()))
+	result = r.ensureRetentionPolicyPushed(t.Context())
+	assert.Equal(t, retentionPolicyRefreshInterval, result.RequeueAfter)
 	assert.Equal(t, 2, calls)
 }
 

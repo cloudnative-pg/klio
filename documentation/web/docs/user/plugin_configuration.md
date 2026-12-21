@@ -311,10 +311,10 @@ kubectl exec cluster-example-1 -c klio-plugin -- \
 ```
 
 The primary sends the retention policy to the Klio server when its
-`klio-plugin` sidecar starts. The sidecar restarts when the
-`PluginConfiguration` changes, so a policy change takes effect within a few
-minutes, without waiting for a backup. The sidecar then logs the policy as
-`Effective retention policy`:
+`klio-plugin` sidecar starts, and again every 30 minutes. The sidecar restarts
+when the `PluginConfiguration` changes, so a policy change takes effect within
+a few minutes, without waiting for a backup. The sidecar then logs the policy
+as `Effective retention policy`:
 
 ```json
 {"level":"info","ts":"2026-12-02T10:44:47.460712196Z","msg":"Effective retention policy","logging_pod":"cluster-example-1","effectivePolicy":"{\"retention_policy\":{\"tier1_policy\":{\"recovery_window_days\":7},\"tier2_policy\":{\"recovery_window_days\":93}}}\n"}
