@@ -33,6 +33,20 @@ import (
 )
 
 func initializeRepository(ctx context.Context, opts serverOpts) error {
+	// Validate every enabled tier before initializing any of them, so that an
+	// invalid configuration leaves no side effects behind.
+	if opts.tier1 {
+		if err := opts.cfg.RequireTier1(); err != nil {
+			return fmt.Errorf("tier 1 configuration validation error: %w", err)
+		}
+	}
+
+	if opts.tier2Backend != nil {
+		if err := opts.cfg.RequireTier2(); err != nil {
+			return fmt.Errorf("tier 2 configuration validation error: %w", err)
+		}
+	}
+
 	if opts.tier1 {
 		if err := initializeTier1(ctx, opts.fs, opts.cfg); err != nil {
 			return err

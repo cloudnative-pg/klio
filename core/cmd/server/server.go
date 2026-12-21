@@ -220,10 +220,6 @@ func runServer(ctx context.Context, opts serverOpts) error {
 
 	// Configure tier1
 	if opts.tier1 {
-		if err := opts.cfg.RequireTier1(); err != nil {
-			return fmt.Errorf("tier 1 opts.cfg validation error: %w", err)
-		}
-
 		tier1ConfigFile, err := os.CreateTemp("", "kopiaconfig_tier1_*")
 		if err != nil {
 			return fmt.Errorf("while writing a temporary Kopia config: %w", err)
@@ -260,12 +256,7 @@ func runServer(ctx context.Context, opts serverOpts) error {
 	}
 
 	// Configure tier2
-	//nolint:nestif
 	if opts.tier2Backend != nil {
-		if err := opts.cfg.RequireTier2(); err != nil {
-			return fmt.Errorf("tier 2 opts.cfg validation error: %w", err)
-		}
-
 		tier2Configs, tier2Cleanup, err := setupTier2ConfigFiles(ctx, &opts.cfg.Tier2, opts.tier2Backend)
 		if err != nil {
 			return err
@@ -308,8 +299,8 @@ func runServer(ctx context.Context, opts serverOpts) error {
 	// configured Tier2KopiaConfigFile is empty and the consumer only runs
 	// tier1 maintenance.
 	if opts.tier1 {
-		// We can skip the validation here: tier1 (and tier2, if enabled)
-		// have already been validated above.
+		// We can skip the validation here: initializeRepository has already
+		// validated tier1 (and tier2, if enabled).
 		postBackup := suture.NewSimple("postbackup")
 		postBackup.Add(&server.BackupConsumer{
 			Config:               opts.cfg,
