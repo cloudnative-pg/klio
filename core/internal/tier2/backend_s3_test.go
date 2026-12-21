@@ -279,7 +279,7 @@ func TestS3BackendKopiaOpts(t *testing.T) {
 		BucketName:         "test-bucket",
 		Endpoint:           "https://s3.example.com",
 		Region:             "us-east-1",
-		Prefix:             "test-prefix",
+		Prefix:             "test-prefix/base/",
 		AccessKeyID:        "AKIAIOSFODNN7EXAMPLE",
 		SecretAccessKey:    "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
 		SessionToken:       "session-token",

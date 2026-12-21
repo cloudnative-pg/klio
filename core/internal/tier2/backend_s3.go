@@ -76,7 +76,7 @@ func (b *s3Backend) kopiaOpts(opts kopia.CommonRepoOpts) kopia.S3RepoOpts {
 		BucketName:         b.cfg.BucketName,
 		Endpoint:           b.cfg.Endpoint,
 		Region:             b.cfg.Region,
-		Prefix:             b.cfg.Prefix,
+		Prefix:             path.Join(b.cfg.Prefix, baseDirectory) + "/",
 		AccessKeyID:        b.cfg.AccessKeyID,
 		SecretAccessKey:    b.cfg.SecretAccessKey,
 		SessionToken:       b.cfg.SessionToken,

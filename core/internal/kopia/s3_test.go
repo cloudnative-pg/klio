@@ -30,7 +30,7 @@ func TestBuildConnectS3Args(t *testing.T) {
 			CacheDirectory: "/cache",
 			BucketName:     "my-bucket",
 			Endpoint:       "https://s3.example.com",
-			Prefix:         "backups",
+			Prefix:         "backups/base/",
 		}
 	}
 
@@ -65,6 +65,10 @@ func TestBuildConnectS3Args(t *testing.T) {
 			name:       "config file path is included",
 			configFile: "/custom/path/config.json",
 			wantFlag:   "--config-file=/custom/path/config.json",
+		},
+		{
+			name:     "prefix is used as supplied",
+			wantFlag: "--prefix=backups/base/",
 		},
 	}
 
