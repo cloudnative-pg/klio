@@ -92,6 +92,10 @@ func (s *Service) StopProcess(ctx context.Context, reason error) error {
 		s.m.Unlock()
 	}()
 
+	// Recorded even when the process is not running: it may have exited on its
+	// own and be waiting for an automatic restart.
+	s.StopRequestTime = time.Now()
+
 	if s.processCancelFunc == nil {
 		return ErrProcessNotStarted
 	}
@@ -99,7 +103,6 @@ func (s *Service) StopProcess(ctx context.Context, reason error) error {
 	logger := log.FromContext(ctx)
 	logger.Info("Requested process stop", "definition", s.Definition, "reason", reason)
 
-	s.StopRequestTime = time.Now()
 	s.processCancelFunc(reason)
 
 	return nil
