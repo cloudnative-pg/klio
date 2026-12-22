@@ -73,13 +73,46 @@ automatically again — an operator must retry or discard it. List failed
 tasks with `klio admin queue wal list-failed` and
 `klio admin queue backup list-failed`.
 
+The list shows when each task was moved to the dead-letter queue. The reason
+for a failure is in the Klio server log: each failed attempt logs
+`Error while handling queue message, retrying`, with the error and the task.
+
+The `retry` and `discard` commands act on one cluster, given as an argument,
+or on every cluster with `--all-clusters`. The WAL commands also accept WAL
+file names after the cluster name, to act on those tasks only:
+
+```bash
+# List the failed WAL tasks of one cluster
+kubectl exec -it klio-server-klio-0 -- \
+  klio admin queue wal list-failed --cluster-name cluster-example
+
+# Retry all failed WAL tasks of that cluster
+kubectl exec -it klio-server-klio-0 -- \
+  klio admin queue wal retry cluster-example
+
+# Retry two WAL tasks only
+kubectl exec -it klio-server-klio-0 -- \
+  klio admin queue wal retry cluster-example \
+  000000010000000000000003 000000010000000000000004
+
+# Retry the failed backup tasks of every cluster
+kubectl exec -it klio-server-klio-0 -- \
+  klio admin queue backup retry --all-clusters
+```
+
+See the [`klio admin queue` reference](cli/klio_admin_queue.md) for every
+command and flag.
+
 If the failure was transient — for example, the Tier 2 object store was
 unreachable — re-enqueue the failed tasks with `klio admin queue wal retry`
 and `klio admin queue backup retry`. Re-enqueued tasks are delivered like
 new ones, with a fresh attempt budget, and when a retried task succeeds the
 server removes its dead-letter entries on its own. A retried WAL task has its
 earlier entries removed even when it fails again: if it then uses up its
-attempts, it is dead-lettered with a single new entry.
+attempts, it is dead-lettered with a single new entry. Every successful
+backup task, retried or new, removes all the backup dead-letter entries of
+its cluster, so the next successful backup of a cluster also clears its
+failed backup tasks.
 
 A dead-letter entry whose original task no longer exists has nothing to
 retry or discard. The server removes such entries on its own the next time
