@@ -434,7 +434,7 @@ func (s *Process) startReplication(
 		contextLogger.Info(
 			"Physical replication started",
 			"slotName", s.config.Source.Slot,
-			"startWalLSN", startWalLSN,
+			"startWalLSN", string(startWalLSNString),
 			"timeline", timeline,
 		)
 

@@ -179,7 +179,11 @@ func (wal *Data) newBuffer() *bytes.Buffer {
 
 func (wal *Data) openWALPos(ctx context.Context, blockpos uint64) error {
 	contextLogger := log.FromContext(ctx)
-	contextLogger.Info("Opening WAL file", "blockpos", types.Int64ToLSN(blockpos))
+	contextLogger.Info(
+		"Opening WAL file",
+		"blockpos", types.Int64ToLSN(blockpos),
+		"tli", wal.tli,
+	)
 
 	if err := wal.walHandler.OpenWAL(ctx, blockpos); err != nil {
 		return err //nolint:wrapcheck
