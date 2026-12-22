@@ -178,6 +178,8 @@ func newRetentionFeatureConfig(name, namespace string, tier1Keep, tier2Keep int3
 		S3BucketName: rustfs.RustFSBucketName,
 		S3Prefix:     retentionS3Prefix,
 		RustFSName:   retentionRustFSName,
+
+		PluginConfiguration: scenario.klioPluginConfig,
 	}
 }
 
@@ -326,10 +328,13 @@ func newRetentionScenario(
 // backup and WAL retention converge together with a latest retention
 // policy: tier1 keeps only its latest backup, tier2 keeps its latest two,
 // and each tier's oldest remaining WAL segment matches what its surviving
-// backups require.
+// backups require. Lowering tier2 to latest: 1 on the PluginConfiguration
+// then prunes tier2 without a new backup.
 func LatestRetention(namespace string) *klioFeatures.RetentionFeature {
-	return klioFeatures.NewRetentionFeature(
-		newRetentionFeatureConfig("LatestRetention", namespace, 1, 2))
+	config := newRetentionFeatureConfig("LatestRetention", namespace, 1, 2)
+	config.Tier2KeepAfterUpdate = 1
+
+	return klioFeatures.NewRetentionFeature(config)
 }
 
 // RelayTighterTier2Retention returns a RelayFeature verifying the relay

@@ -116,14 +116,18 @@ func (w *Implementation) SetRetentionPolicy(
 		return nil, fmt.Errorf("internal error while creating WAL writer: %w", err)
 	}
 
-	defer func() {
-		if err := walWriter.CloseMarkDone(); err != nil {
-			logger.Error(err, "Error while closing policy file", "clusterName", request.GetClusterName())
-		}
-	}()
-
 	if err := walWriter.WriteBlock(ctx, retentionPolicy); err != nil {
+		_ = walWriter.Close()
+
 		return nil, fmt.Errorf("internal error while writing WAL block: %w", err)
+	}
+
+	// The policy is buffered until the file is closed, so a full disk is
+	// only reported here.
+	if err := walWriter.CloseMarkDone(); err != nil {
+		logger.Error(err, "Error while closing policy file", "clusterName", request.GetClusterName())
+
+		return nil, fmt.Errorf("internal error while closing the retention policy file: %w", err)
 	}
 
 	return &grpc.SetRetentionPolicyResult{}, nil
@@ -172,8 +176,7 @@ func GetClusterRetentionPolicy(
 	walReader, err := repository.NewReader(conn, clusterName, retentionPolicyFileName, nil)
 	if err != nil {
 		// The file was never created: no policy has ever been set for this
-		// cluster (e.g. no backup has completed yet, so klio retention set
-		// was never called).
+		// cluster (e.g. its primary has not pushed one yet).
 		if errors.Is(err, os.ErrNotExist) {
 			return &grpc.RetentionPolicy{}, nil
 		}
