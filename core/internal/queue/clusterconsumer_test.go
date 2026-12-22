@@ -254,3 +254,40 @@ func TestClusterMessagesWithOrphanedAdvisory(t *testing.T) {
 			clusterMessages(t, reader))
 	}, 5*time.Second, 50*time.Millisecond)
 }
+
+// TestClusterMessagesAfterRestart checks that a restarted server reports a
+// cluster whose queues are empty.
+func TestClusterMessagesAfterRestart(t *testing.T) {
+	conn, _ := newDLQTestConn(t)
+	fastConsumers(conn, 10)
+
+	var handled handledWALs
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = conn.ConsumeWALReceivedMessages(ctx, func(_ context.Context, task *WALTask) error {
+			handled.add(task)
+
+			return nil
+		})
+	}()
+	publishWAL(t, conn, "cluster-a", "first")
+	require.Eventually(t, func() bool {
+		return len(handled.of("cluster-a")) == 1
+	}, 5*time.Second, 50*time.Millisecond)
+	cancel()
+	<-done
+
+	// A new meter and consumer, as after a restart.
+	reader := setupDLQTestMeter(t)
+	restarted, err := New(t.Context(), conn.conn)
+	require.NoError(t, err)
+	fastConsumers(restarted, 10)
+	startWALConsumer(t, restarted, func(context.Context, *WALTask) error { return nil })
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		assert.Equal(c, map[string]int64{"cluster-a/klio-wal-stream": 0, "cluster-a/klio-dlq-wal-stream": 0},
+			clusterMessages(t, reader))
+	}, 5*time.Second, 50*time.Millisecond)
+}

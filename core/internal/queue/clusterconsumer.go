@@ -130,7 +130,7 @@ func consumePerCluster[T clusterTask](
 		}
 	}()
 
-	known := make(map[string]struct{})
+	known := cq.knownClusters(ctx)
 	ticker := time.NewTicker(cq.discoveryInterval)
 	defer ticker.Stop()
 
@@ -182,6 +182,23 @@ func startClusterConsumer[T clusterTask](
 	}()
 
 	return done
+}
+
+// knownClusters returns the clusters with a consumer, so that they are
+// reported after a restart even when their queues are empty.
+func (cq *clusterQueue) knownClusters(ctx context.Context) map[string]struct{} {
+	known := make(map[string]struct{})
+	names := cq.stream.ConsumerNames(ctx)
+	for name := range names.Name() {
+		if cluster, ok := strings.CutPrefix(name, cq.consumerPrefix+"-"); ok {
+			known[cluster] = struct{}{}
+		}
+	}
+	if err := names.Err(); err != nil {
+		log.FromContext(ctx).Error(err, "Failed to list the queue consumers", "stream", cq.streamName)
+	}
+
+	return known
 }
 
 // subjectsPerCluster reads counts without fetching individual messages.
