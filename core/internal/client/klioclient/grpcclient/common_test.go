@@ -91,7 +91,7 @@ func runSnapshotLookupBenchmark(b *testing.B, repo *testingRepository) {
 		walName := fmt.Sprintf("%024X", rand.IntN(repo.prefilledSnapshots))
 
 		var buffer bytes.Buffer
-		if err := repo.client.GetWALStreaming(b.Context(), walName, &buffer); err != nil {
+		if _, err := repo.client.GetWALStreaming(b.Context(), walName, &buffer); err != nil {
 			b.Fatalf("error while looking up WAL %v: %v", walName, err)
 		}
 

@@ -25,6 +25,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -35,7 +36,7 @@ import (
 	"github.com/sourcegraph/conc/pool"
 
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
-	"github.com/cloudnative-pg/klio/core/internal/client/klioclient/grpcclient"
+	"github.com/cloudnative-pg/klio/core/internal/wal"
 )
 
 const (
@@ -82,12 +83,19 @@ func (e *walEntry) isReadyPrefetch() bool {
 	return e.isPrefetch && e.state == walStateReady
 }
 
+// walDownloader downloads WAL files from a Klio server.
+type walDownloader interface {
+	// GetWALStreaming writes a WAL file to out and returns the number of bytes
+	// received, which excludes the padding of a partial WAL file.
+	GetWALStreaming(ctx context.Context, walName string, out io.Writer) (int, error)
+}
+
 // walPrefetcher manages prefetching of WAL files for faster recovery.
 type walPrefetcher struct {
 	mu              sync.Mutex
 	entries         map[string]*walEntry
 	spoolDir        string
-	connection      *grpcclient.Connection
+	connection      walDownloader
 	prefetchCount   int
 	downloadTimeout time.Duration
 
@@ -104,7 +112,7 @@ type walPrefetcher struct {
 // newWALPrefetcher creates a new WAL prefetcher.
 func newWALPrefetcher(
 	spoolDir string,
-	connection *grpcclient.Connection,
+	connection walDownloader,
 	prefetchCount int,
 	maxConcurrentDownloads int,
 ) *walPrefetcher {
@@ -251,14 +259,15 @@ func (p *walPrefetcher) getCompleteWAL(ctx context.Context, walName, targetPath 
 }
 
 // downloadWALToFile downloads a WAL file to the specified path.
-// This is the core download logic used by other methods.
-func (p *walPrefetcher) downloadWALToFile(ctx context.Context, walName, destPath string) error {
+// This is the core download logic used by other methods. It returns the
+// number of bytes received, which excludes the padding of a partial WAL file.
+func (p *walPrefetcher) downloadWALToFile(ctx context.Context, walName, destPath string) (int, error) {
 	output, err := os.OpenFile(destPath, os.O_TRUNC|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec
 	if err != nil {
-		return fmt.Errorf("opening file %q: %w", destPath, err)
+		return 0, fmt.Errorf("opening file %q: %w", destPath, err)
 	}
 
-	err = p.connection.GetWALStreaming(ctx, walName, output)
+	received, err := p.connection.GetWALStreaming(ctx, walName, output)
 	closeErr := output.Close()
 
 	if err != nil {
@@ -266,19 +275,19 @@ func (p *walPrefetcher) downloadWALToFile(ctx context.Context, walName, destPath
 		_ = os.Remove(destPath)
 
 		if errors.Is(err, klioclient.ErrMissingWALFile) {
-			return errWALNotFound
+			return 0, errWALNotFound
 		}
 
-		return fmt.Errorf("downloading WAL %q: %w", walName, err)
+		return 0, fmt.Errorf("downloading WAL %q: %w", walName, err)
 	}
 
 	if closeErr != nil {
 		_ = os.Remove(destPath)
 
-		return fmt.Errorf("closing file %q: %w", destPath, closeErr)
+		return 0, fmt.Errorf("closing file %q: %w", destPath, closeErr)
 	}
 
-	return nil
+	return received, nil
 }
 
 // downloadDirect downloads a complete WAL file directly to the target path,
@@ -296,7 +305,7 @@ func (p *walPrefetcher) downloadDirect(ctx context.Context, walName, targetPath 
 	defer cancel()
 
 	start := time.Now()
-	err := p.downloadWALToFile(downloadCtx, walName, targetPath)
+	_, err := p.downloadWALToFile(downloadCtx, walName, targetPath)
 	duration := time.Since(start)
 
 	if err != nil {
@@ -315,8 +324,10 @@ func (p *walPrefetcher) downloadDirect(ctx context.Context, walName, targetPath 
 }
 
 // getPartialWAL downloads a partial WAL file directly to the target path.
-// Partial files are never cached as they may still be written to. The outcome
-// is logged so that recovery from a .partial segment (the last segment of an
+// Partial files are never cached as they may still be written to. A partial
+// that does not reach a later LSN than the copy already in pg_wal, next to
+// targetPath, is discarded and reported as not found. The outcome is logged
+// so that recovery from a .partial segment (the last segment of an
 // interrupted timeline) is visible, rather than being indistinguishable from a
 // complete-WAL restore.
 func (p *walPrefetcher) getPartialWAL(ctx context.Context, walName, targetPath string) error {
@@ -324,19 +335,36 @@ func (p *walPrefetcher) getPartialWAL(ctx context.Context, walName, targetPath s
 	contextLogger := log.FromContext(ctx).WithValues("walName", partialName, "downloadType", "partial")
 
 	start := time.Now()
-	err := p.downloadWALToFile(ctx, partialName, targetPath)
+	received, err := p.downloadWALToFile(ctx, partialName, targetPath)
 	duration := time.Since(start)
 
 	switch {
 	case errors.Is(err, errWALNotFound):
 		contextLogger.Info("Partial WAL not found", "duration", duration)
+		return err
 	case err != nil:
 		contextLogger.Info("Partial WAL download failed", "duration", duration, "error", err)
-	default:
-		contextLogger.Info("Partial WAL download completed", "duration", duration)
+		return err
 	}
 
-	return err
+	kept, err := wal.KeepPartialIfAhead(targetPath, int64(received), walName)
+	if err != nil {
+		contextLogger.Info("Cannot compare the partial WAL file with the local copy",
+			"duration", duration, "error", err)
+
+		return err
+	}
+
+	if !kept {
+		contextLogger.Info("Partial WAL file is not ahead of the local copy, discarding it",
+			"duration", duration, "receivedBytes", received)
+
+		return errWALNotFound
+	}
+
+	contextLogger.Info("Partial WAL download completed", "duration", duration, "receivedBytes", received)
+
+	return nil
 }
 
 // startDirectDownloadLocked starts downloading a WAL file to the spool directory
@@ -409,7 +437,7 @@ func (p *walPrefetcher) downloadToSpool(ctx context.Context, walName string, ent
 	contextLogger.Debug("Starting WAL download")
 
 	start := time.Now()
-	err := p.downloadWALToFile(ctx, walName, entry.spoolPath)
+	_, err := p.downloadWALToFile(ctx, walName, entry.spoolPath)
 	duration := time.Since(start)
 
 	if err != nil {

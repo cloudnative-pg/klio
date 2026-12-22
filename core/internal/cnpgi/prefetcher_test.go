@@ -22,12 +22,15 @@ package cnpgi
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
 )
 
 func TestNextWALName(t *testing.T) {
@@ -496,6 +499,90 @@ func TestGetCompleteWALCacheHit(t *testing.T) {
 				assert.FileExists(t, targetPath)
 			}
 			assert.Equal(t, tt.wantHit, hit)
+		})
+	}
+}
+
+// fakeWALDownloader serves the WAL files it holds, by name, and pads them with
+// zeros to segmentSize.
+type fakeWALDownloader struct {
+	files       map[string]string
+	segmentSize int
+}
+
+func (d *fakeWALDownloader) GetWALStreaming(_ context.Context, walName string, out io.Writer) (int, error) {
+	content, ok := d.files[walName]
+	if !ok {
+		return 0, klioclient.ErrMissingWALFile
+	}
+
+	padded := make([]byte, d.segmentSize)
+	copy(padded, content)
+
+	_, err := out.Write(padded)
+
+	return len(content), err
+}
+
+// TestRequestPartialWAL verifies that a partial WAL file is handed to
+// PostgreSQL only when it reaches a later LSN than the copy already in pg_wal.
+// PostgreSQL replaces its copy with the restored file, so any other partial
+// would move a standby back to an LSN before the one it has already flushed.
+func TestRequestPartialWAL(t *testing.T) {
+	const (
+		walName = "000000010000000000000001"
+		partial = "abcd"
+		padded  = "abcd\x00\x00\x00\x00"
+	)
+
+	tests := []struct {
+		name string
+		// local is the copy already in pg_wal, missing when empty.
+		local      string
+		wantServed bool
+	}{
+		{name: "no local copy", wantServed: true},
+		{name: "local copy reaches an earlier LSN", local: "ab\x00\x00\x00\x00\x00\x00", wantServed: true},
+		{name: "local copy reaches the same LSN", local: padded},
+		{name: "local copy reaches a later LSN", local: "abcdef\x00\x00"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			connection := &fakeWALDownloader{
+				files:       map[string]string{walName + ".partial": partial},
+				segmentSize: len(padded),
+			}
+			p := newWALPrefetcher(t.TempDir(), connection, 2, 2)
+			defer func() { _ = p.Close() }()
+
+			pgWAL := t.TempDir()
+			localPath := filepath.Join(pgWAL, walName)
+			if tt.local != "" {
+				require.NoError(t, os.WriteFile(localPath, []byte(tt.local), 0o600))
+			}
+
+			// PostgreSQL restores every WAL file under this name.
+			targetPath := filepath.Join(pgWAL, "RECOVERYXLOG")
+			hit, err := p.Request(t.Context(), walName, targetPath)
+			assert.False(t, hit)
+
+			if tt.wantServed {
+				require.NoError(t, err)
+
+				restored, err := os.ReadFile(targetPath) //nolint:gosec
+				require.NoError(t, err)
+				assert.Equal(t, padded, string(restored))
+			} else {
+				require.ErrorIs(t, err, errWALNotFound)
+				assert.NoFileExists(t, targetPath)
+			}
+
+			if tt.local != "" {
+				local, err := os.ReadFile(localPath) //nolint:gosec
+				require.NoError(t, err)
+				assert.Equal(t, tt.local, string(local))
+			}
 		})
 	}
 }
