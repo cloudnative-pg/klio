@@ -110,9 +110,9 @@ new ones, with a fresh attempt budget, and when a retried task succeeds the
 server removes its dead-letter entries on its own. A retried WAL task has its
 earlier entries removed even when it fails again: if it then uses up its
 attempts, it is dead-lettered with a single new entry. Every successful
-backup task, retried or new, removes all the backup dead-letter entries of
-its cluster, so the next successful backup of a cluster also clears its
-failed backup tasks.
+backup task, retried or new, attempts to remove all the backup
+dead-letter entries of its cluster. If the cleanup fails, the server logs
+an error, and a later successful backup can try again.
 
 A dead-letter entry whose original task no longer exists has nothing to
 retry or discard. The server removes such entries on its own the next time
