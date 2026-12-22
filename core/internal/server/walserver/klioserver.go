@@ -20,6 +20,8 @@ SPDX-License-Identifier: Apache-2.0
 package walserver
 
 import (
+	"sync"
+
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/cloudnative-pg/klio/core/internal/grpc"
@@ -36,6 +38,10 @@ type Implementation struct {
 	metrics    *repository.Metrics
 	isReadOnly bool
 	queue      *queue.Conn
+
+	// uploads contains the path of every WAL file that a Put call is writing.
+	// It allows one writer per file: opening a file truncates it.
+	uploads sync.Map
 }
 
 // Options is the structure describing the behavior of
