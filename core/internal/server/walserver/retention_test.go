@@ -27,12 +27,15 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/spf13/afero"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
 	"github.com/cloudnative-pg/klio/core/internal/grpc"
+	"github.com/cloudnative-pg/klio/core/internal/repository"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -101,8 +104,9 @@ func TestValidateRetentionPolicy(t *testing.T) {
 	}
 }
 
-func TestSetRetentionPolicyRejectsInvalidPolicy(t *testing.T) {
-	ctx := peer.NewContext(context.Background(), &peer.Peer{
+// testClusterContext returns ctx authenticated as a client of test-cluster.
+func testClusterContext(ctx context.Context) context.Context {
+	return peer.NewContext(ctx, &peer.Peer{
 		AuthInfo: credentials.TLSInfo{
 			State: tls.ConnectionState{
 				VerifiedChains: [][]*x509.Certificate{
@@ -111,12 +115,14 @@ func TestSetRetentionPolicyRejectsInvalidPolicy(t *testing.T) {
 			},
 		},
 	})
+}
 
+func TestSetRetentionPolicyRejectsInvalidPolicy(t *testing.T) {
 	// nil connection ensures any write attempt would panic; an invalid policy
 	// must be rejected before opening a WAL writer.
 	impl := New(Options{Connection: nil})
 
-	_, err := impl.SetRetentionPolicy(ctx, &grpc.SetRetentionPolicyRequest{
+	_, err := impl.SetRetentionPolicy(testClusterContext(t.Context()), &grpc.SetRetentionPolicyRequest{
 		ClusterName: "test-cluster",
 		RetentionPolicy: &grpc.RetentionPolicy{
 			Tier1Policy: &grpc.TierRetentionPolicy{Latest: 2, RecoveryWindowDays: 7},
@@ -126,4 +132,28 @@ func TestSetRetentionPolicyRejectsInvalidPolicy(t *testing.T) {
 		t.Fatalf("SetRetentionPolicy() code = %v (err=%v), want %v",
 			status.Code(err), err, codes.InvalidArgument)
 	}
+}
+
+var errTestRename = errors.New("rename failed")
+
+// noRenameFs fails the rename that completes a written file.
+type noRenameFs struct{ afero.Fs }
+
+func (noRenameFs) Rename(_, _ string) error { return errTestRename }
+
+func TestSetRetentionPolicyReportsCloseError(t *testing.T) {
+	opts := repository.Options{FS: noRenameFs{afero.NewMemMapFs()}, Password: "test-password"}
+	require.NoError(t, repository.Initialize(opts))
+	conn, err := repository.Open(opts)
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+
+	_, err = New(Options{Connection: conn}).SetRetentionPolicy(
+		testClusterContext(t.Context()),
+		&grpc.SetRetentionPolicyRequest{
+			ClusterName:     "test-cluster",
+			RetentionPolicy: &grpc.RetentionPolicy{Tier1Policy: &grpc.TierRetentionPolicy{Latest: 1}},
+		},
+	)
+	require.ErrorIs(t, err, errTestRename)
 }
