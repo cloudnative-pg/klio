@@ -40,7 +40,7 @@ type taskHandler[T clusterTask] func(ctx context.Context, t *T, headers nats.Hea
 // clusterQueue shares one work stream and one dead-letter stream across
 // clusters for a single task type (WAL or backup).
 type clusterQueue struct {
-	// configureStreams opens the named streams and retains their handles for polling.
+	// The work and dead-letter streams, opened by configureStreams.
 	streamName string
 	dlqName    string
 	stream     jetstream.Stream
