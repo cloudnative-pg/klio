@@ -392,7 +392,7 @@ type Status struct {
 // stream JetStream moves it to.
 func internalConsumeMessages[T clusterTask](
 	ctx context.Context,
-	handler func(ctx context.Context, t *T, headers nats.Header, streamSeq uint64) error,
+	handler taskHandler[T],
 	consumer jetstream.Consumer,
 	dlqName string,
 ) error {
@@ -446,7 +446,7 @@ func waitConsumer(ctx context.Context, consumerContext jetstream.ConsumeContext)
 // running handler on it and settling it according to the outcome.
 func messageCallback[T clusterTask](
 	ctx context.Context,
-	handler func(ctx context.Context, t *T, headers nats.Header, streamSeq uint64) error,
+	handler taskHandler[T],
 	maxDeliver int,
 	dlqName string,
 ) func(msg jetstream.Msg) {
