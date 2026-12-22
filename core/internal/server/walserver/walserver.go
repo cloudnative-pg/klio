@@ -34,6 +34,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/keepalive"
 
 	klioGRPC "github.com/cloudnative-pg/klio/core/internal/grpc"
 	"github.com/cloudnative-pg/klio/core/internal/opentelemetry"
@@ -41,6 +42,14 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/repository"
 	"github.com/cloudnative-pg/klio/core/internal/wal"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
+)
+
+// A client that disappears without closing its connection, as when its node is
+// lost, keeps its Put call open, and no other client can write that WAL file.
+// The keepalive ends such a call within keepaliveTime + keepaliveTimeout.
+const (
+	keepaliveTime    = 10 * time.Second
+	keepaliveTimeout = 10 * time.Second
 )
 
 // Start starts a WAL server.
@@ -71,6 +80,10 @@ func Start(
 		grpc.MaxRecvMsgSize(wal.MaxGRPCMessageSizeBytes),
 		grpc.MaxSendMsgSize(wal.MaxGRPCMessageSizeBytes),
 		grpc.StatsHandler(otelgrpc.NewServerHandler()),
+		grpc.KeepaliveParams(keepalive.ServerParameters{
+			Time:    keepaliveTime,
+			Timeout: keepaliveTimeout,
+		}),
 	}
 
 	var queueConnection *queue.Conn
