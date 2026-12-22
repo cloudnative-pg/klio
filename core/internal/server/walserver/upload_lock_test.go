@@ -143,6 +143,12 @@ func TestPutAllowsOneWriterPerFile(t *testing.T) {
 	close(third.blocks)
 	require.Equal(t, codes.Aborted, status.Code(<-third.done))
 
+	// The server writes this name to the same file on disk.
+	partial := startPut(t, server)
+	partial.sendBlock(testWALName+".partial", segment[:half/2])
+	close(partial.blocks)
+	require.Equal(t, codes.Aborted, status.Code(<-partial.done))
+
 	// Another file is not affected.
 	next := startPut(t, server)
 	next.sendBlock(testNextWALName, segment)

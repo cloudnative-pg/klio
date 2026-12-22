@@ -39,6 +39,7 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/opentelemetry"
 	"github.com/cloudnative-pg/klio/core/internal/queue"
 	"github.com/cloudnative-pg/klio/core/internal/repository"
+	"github.com/cloudnative-pg/klio/core/internal/wal"
 )
 
 type incoherentRequestError struct {
@@ -325,7 +326,8 @@ func (h *putHandler) openWriter(request *grpc.PutRequest) error {
 		return nil
 	}
 
-	key := path.Join(h.blockMeta.clusterName, h.blockMeta.walFileName)
+	// The file on disk is the same with and without the .partial suffix.
+	key := path.Join(h.blockMeta.clusterName, wal.TrimPartialSuffix(h.blockMeta.walFileName))
 	if _, inProgress := h.impl.uploads.LoadOrStore(key, struct{}{}); inProgress {
 		h.logger.Warning(
 			"Refused WAL upload, another client is already writing this file",
