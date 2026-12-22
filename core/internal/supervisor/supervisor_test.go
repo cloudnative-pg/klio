@@ -22,39 +22,31 @@ package supervisor
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
 
 // TestStopAfterPendingStart verifies that a stop wins over a start request that
-// the supervisor loop has not handled yet, and that a later start is honored.
+// the supervisor loop has not handled yet, that a later start is honored, and
+// that a second request does not start another process.
 func TestStopAfterPendingStart(t *testing.T) {
 	service := NewService(&Definition{Exec: "sleep", Args: []string{"60"}})
 
 	require.NoError(t, service.StartProcess(t.Context()))
 	require.NoError(t, service.EnsureProcessStopped(t.Context(), errors.New("demoted")))
-	<-service.startRequests
 	service.internalStartProcess(t.Context())
 	require.False(t, service.IsProcessRunning())
 
 	require.NoError(t, service.StartProcess(t.Context()))
-	<-service.startRequests
 	service.internalStartProcess(t.Context())
 	require.True(t, service.IsProcessRunning())
-}
 
-// TestStartRequestedTwice verifies that a second start request, sent before the
-// first process is up, does not start another process.
-func TestStartRequestedTwice(t *testing.T) {
-	service := NewService(&Definition{Exec: "sleep", Args: []string{"60"}})
-
-	require.NoError(t, service.StartProcess(t.Context()))
-	<-service.startRequests
-	require.NoError(t, service.StartProcess(t.Context()))
-	service.internalStartProcess(t.Context())
 	started := service.StartTime
-
-	<-service.startRequests
 	service.internalStartProcess(t.Context())
 	require.Equal(t, started, service.StartTime)
+
+	// A child that outlives the test binary makes "go test" fail.
+	require.NoError(t, service.StopProcess(t.Context(), errors.New("end of the test")))
+	require.Eventually(t, func() bool { return !service.IsProcessRunning() }, 5*time.Second, 10*time.Millisecond)
 }

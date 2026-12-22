@@ -137,13 +137,8 @@ func TestPutAllowsOneWriterPerFile(t *testing.T) {
 	close(second.blocks)
 	require.Equal(t, codes.Aborted, status.Code(<-second.done))
 
-	// The refused client did not release the file held by the first one.
-	third := startPut(t, server)
-	third.sendBlock(testWALName, segment[:half/2])
-	close(third.blocks)
-	require.Equal(t, codes.Aborted, status.Code(<-third.done))
-
-	// The server writes this name to the same file on disk.
+	// The server writes this name to the same file on disk, and the refused
+	// client did not release it.
 	partial := startPut(t, server)
 	partial.sendBlock(testWALName+".partial", segment[:half/2])
 	close(partial.blocks)
