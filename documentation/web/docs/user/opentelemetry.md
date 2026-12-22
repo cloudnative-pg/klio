@@ -700,7 +700,9 @@ feed them. Each sample carries the dead-letter queue `stream` and the
 The per-cluster gauge refreshes every five seconds. Work queues include
 waiting, running, retrying and dead-lettered tasks. Dead-letter streams
 count entries separately. An entry can outlive its task until the next
-`list-failed`, so don't subtract these counts to estimate active work.
+`list-failed`. Subtracting the dead-letter count from the work count, as
+the dashboard does, gives the pending tasks, but the result can be too low
+while such entries remain.
 If a poll fails, the server logs the error and retains the last values.
 For alerts, use the dead-letter stream gauges rather than an increase in
 the counter: its first event creates the series and can go undetected.
