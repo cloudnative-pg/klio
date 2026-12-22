@@ -171,7 +171,8 @@ func (r *SendWalClusterReconciler) reconcileSendWAL(ctx context.Context, isPrima
 	case isPrimary && !running:
 		return r.supervisor.EnsureProcessStarted(ctx)
 
-	case !isPrimary && running:
+	case !isPrimary:
+		// Also when send-wal is not running, to prevent its automatic restart
 		return r.supervisor.EnsureProcessStopped(ctx, ErrInstanceIsReplica)
 	}
 
