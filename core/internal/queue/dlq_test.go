@@ -249,9 +249,7 @@ func TestWALConsumerPurgesDLQOnRetrySuccess(t *testing.T) {
 	require.Equal(t, uint64(1), dlqMsgCount(t, streamHandle(ctx, t, conn.conn, klioDLQWalStreamName)))
 
 	handler := func(_ context.Context, _ *WALTask) error { return nil }
-	go func() {
-		_ = conn.ConsumeWALReceivedMessages(ctx, handler)
-	}()
+	startWALConsumer(t, conn, handler)
 
 	require.Eventually(t, func() bool {
 		info, infoErr := streamHandle(ctx, t, conn.conn, klioDLQWalStreamName).Info(ctx)
@@ -278,9 +276,7 @@ func TestWALConsumerKeepsOneDLQEntryForFailedRetry(t *testing.T) {
 	handler := func(_ context.Context, _ *WALTask) error {
 		return fmt.Errorf("%w: file is gone", ErrPermanent)
 	}
-	go func() {
-		_ = conn.ConsumeWALReceivedMessages(ctx, handler)
-	}()
+	startWALConsumer(t, conn, handler)
 
 	failedOnce := func() []FailedTask[WALTask] {
 		var failed []FailedTask[WALTask]
@@ -332,9 +328,7 @@ func TestWALConsumerDeadLettersPermanentFailureAtOnce(t *testing.T) {
 	handler := func(_ context.Context, _ *WALTask) error {
 		return fmt.Errorf("%w: file is gone", ErrPermanent)
 	}
-	go func() {
-		_ = conn.ConsumeWALReceivedMessages(ctx, handler)
-	}()
+	startWALConsumer(t, conn, handler)
 
 	publishWALMessage(t, js, "gone-cluster", false)
 
@@ -368,9 +362,7 @@ func TestOldestPendingWALKeepsDeadLetteredWAL(t *testing.T) {
 	handler := func(_ context.Context, _ *WALTask) error {
 		return fmt.Errorf("%w: file is gone", ErrPermanent)
 	}
-	go func() {
-		_ = conn.ConsumeWALReceivedMessages(ctx, handler)
-	}()
+	startWALConsumer(t, conn, handler)
 
 	publishWALMessage(t, js, "gone-cluster", false)
 	require.Eventually(t, func() bool {
@@ -409,9 +401,7 @@ func TestWALConsumerSkipsDLQWithoutRetryMarker(t *testing.T) {
 	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("normal-cluster"), poisonSeq)
 
 	handler := func(_ context.Context, _ *WALTask) error { return nil }
-	go func() {
-		_ = conn.ConsumeWALReceivedMessages(ctx, handler)
-	}()
+	startWALConsumer(t, conn, handler)
 
 	// Wait until the non-retry message has been fully handled and acked (its
 	// work-queue entry drains), which guarantees the post-success path ran.
@@ -446,9 +436,7 @@ func TestBackupConsumerPurgesDLQOnSuccess(t *testing.T) {
 	require.Equal(t, uint64(1), dlqMsgCount(t, streamHandle(ctx, t, conn.conn, klioDLQBackupStreamName)))
 
 	handler := func(_ context.Context, _ *BackupTask) error { return nil }
-	go func() {
-		_ = conn.ConsumeBackupReceivedMessages(ctx, handler)
-	}()
+	startBackupConsumer(t, conn, handler)
 
 	require.Eventually(t, func() bool {
 		info, infoErr := streamHandle(ctx, t, conn.conn, klioDLQBackupStreamName).Info(ctx)

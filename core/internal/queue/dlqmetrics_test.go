@@ -125,11 +125,9 @@ func TestDLQCapturedCountsATaskFailingItsLastAttempt(t *testing.T) {
 	// production backoff schedule.
 	fastConsumers(conn, 2)
 
-	go func() {
-		_ = conn.ConsumeWALReceivedMessages(ctx, func(context.Context, *WALTask) error {
-			return errors.New("tier2 unreachable")
-		})
-	}()
+	startWALConsumer(t, conn, func(context.Context, *WALTask) error {
+		return errors.New("tier2 unreachable")
+	})
 
 	task := WALTask{ClusterName: "cluster-a", WALName: testWALName}
 	require.NoError(t, conn.notifyMessage(ctx, walSubject(task.ClusterName), task, nil))
