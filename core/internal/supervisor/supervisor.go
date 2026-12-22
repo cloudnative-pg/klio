@@ -68,18 +68,14 @@ func NewService(definition *Definition) *Service {
 
 // StartProcess starts the monitored process.
 func (s *Service) StartProcess(ctx context.Context) error {
+	s.m.Lock()
+	defer s.m.Unlock()
+
 	if s.processCancelFunc != nil {
 		return ErrProcessAlreadyStarted
 	}
 
-	logger := log.FromContext(ctx)
-	logger.Info("Requested process start", "definition", s.Definition)
-
-	// non-blocking enqueue if already pending
-	select {
-	case s.startRequests <- nil:
-	default:
-	}
+	s.requestStart(ctx)
 
 	return nil
 }
@@ -111,8 +107,6 @@ func (s *Service) StopProcess(ctx context.Context, reason error) error {
 // Start starts the supervisor for the service, without
 // automatically starting the subprocess.
 func (s *Service) Start(ctx context.Context) error {
-	logger := log.FromContext(ctx)
-
 	tick := time.NewTicker(s.tickInterval)
 	defer func() {
 		// Yes, with newer Go versions this is not really
@@ -131,24 +125,44 @@ func (s *Service) Start(ctx context.Context) error {
 
 		case <-tick.C:
 			// We may need to trigger an automatic restart
-			if err := s.triggerRestartWhenNeeded(ctx); err != nil {
-				logger.Error(
-					err,
-					"Error while triggering subprocess restart, we'll retry later",
-					"definition", s.Definition,
-				)
-			}
+			s.triggerRestartWhenNeeded(ctx)
 		}
 	}
 }
 
 // IsProcessRunning returns true if the subprocess is running.
 func (s *Service) IsProcessRunning() bool {
+	s.m.Lock()
+	defer s.m.Unlock()
+
 	return s.processCancelFunc != nil
+}
+
+// requestStart asks the supervisor loop to start the process, replacing any
+// previous stop request. The caller must hold the mutex.
+func (s *Service) requestStart(ctx context.Context) {
+	logger := log.FromContext(ctx)
+	logger.Info("Requested process start", "definition", s.Definition)
+
+	s.StopRequestTime = time.Time{}
+
+	// non-blocking enqueue if already pending
+	select {
+	case s.startRequests <- nil:
+	default:
+	}
 }
 
 func (s *Service) internalStartProcess(ctx context.Context) {
 	s.m.Lock()
+	defer s.m.Unlock()
+
+	// Skip the request if the process is already running, or if a stop was
+	// requested after it.
+	if s.processCancelFunc != nil || !s.StopRequestTime.IsZero() {
+		return
+	}
+
 	logger := log.FromContext(ctx)
 	logger.Info("Processing process start request", "definition", s.Definition)
 
@@ -157,10 +171,8 @@ func (s *Service) internalStartProcess(ctx context.Context) {
 
 	s.StartTime = time.Now()
 	s.StopTime = time.Time{}
-	s.StopRequestTime = time.Time{}
 	s.processCancelFunc = processCancelFunc
 	s.Error = nil
-	s.m.Unlock()
 
 	go func() {
 		processError := cmd.Run()
@@ -174,39 +186,39 @@ func (s *Service) internalStartProcess(ctx context.Context) {
 	}()
 }
 
-func (s *Service) triggerRestartWhenNeeded(ctx context.Context) error {
+func (s *Service) triggerRestartWhenNeeded(ctx context.Context) {
 	logger := log.FromContext(ctx)
 
 	if !s.Definition.AutoRestart { // feature gate
-		return nil
+		return
 	}
+
+	s.m.Lock()
+	defer s.m.Unlock()
 
 	// Skip restart if the process was manually stopped (we recorded a stop request time)
 	if !s.StopRequestTime.IsZero() {
 		logger.Debug("Avoid triggering a restart for a process that was manually stopped")
-		return nil
+		return
 	}
 
 	// There is no need to restart a process that was never started
 	if s.StartTime.IsZero() {
-		return nil
+		return
 	}
 
 	// There is no need to restart a process that is running
 	if s.StopTime.IsZero() {
-		return nil
+		return
 	}
 
 	// There is no need to restart a process if the waiting time is too low.
 	if time.Since(s.LastAutomaticRestart) < s.Definition.RestartWaitPeriod {
 		logger.Debug("Avoid triggering a restart for a process that was restarted too recently")
-		return nil
+		return
 	}
 
-	s.m.Lock()
 	s.LastAutomaticRestart = time.Now()
-	s.m.Unlock()
 	logger.Info("Triggering automatic restart", "definition", s.Definition)
-
-	return s.StartProcess(ctx)
+	s.requestStart(ctx)
 }

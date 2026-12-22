@@ -21,6 +21,8 @@ package cnpgi
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -56,9 +58,11 @@ func TestReconcileRecordsStopAfterExit(t *testing.T) {
 		WithStatusSubresource(cluster).
 		Build()
 
+	// Every run of the process adds one byte to this file.
+	runs := filepath.Join(t.TempDir(), "runs")
 	sendWAL := supervisor.NewService(&supervisor.Definition{
 		Exec:        "sh",
-		Args:        []string{"-c", "exit 1"},
+		Args:        []string{"-c", `echo >> "$0"; exit 1`, runs},
 		AutoRestart: true,
 	})
 	go func() { _ = sendWAL.Start(t.Context()) }()
@@ -77,21 +81,21 @@ func TestReconcileRecordsStopAfterExit(t *testing.T) {
 		_, err := r.Reconcile(t.Context(), reconcile.Request{NamespacedName: client.ObjectKeyFromObject(cluster)})
 		require.NoError(t, err)
 	}
-	startedAndExited := func() bool {
-		return !sendWAL.StopTime.IsZero() && !sendWAL.IsProcessRunning()
+	exitedAfterRuns := func(count int) func() bool {
+		return func() bool {
+			info, err := os.Stat(runs)
+			return err == nil && info.Size() == int64(count) && !sendWAL.IsProcessRunning()
+		}
 	}
 
 	reconcileWithPrimary(podName)
-	require.Eventually(t, startedAndExited, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, exitedAfterRuns(1), 5*time.Second, 10*time.Millisecond)
 	assert.Zero(t, sendWAL.StopRequestTime)
 
 	reconcileWithPrimary(otherName)
 	assert.NotZero(t, sendWAL.StopRequestTime, "the supervisor would restart send-wal on a replica")
 
-	firstStart := sendWAL.StartTime
 	reconcileWithPrimary(podName)
-	require.Eventually(t, func() bool {
-		return sendWAL.StartTime.After(firstStart) && startedAndExited()
-	}, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, exitedAfterRuns(2), 5*time.Second, 10*time.Millisecond)
 	assert.Zero(t, sendWAL.StopRequestTime, "the supervisor would not restart send-wal on a primary")
 }
