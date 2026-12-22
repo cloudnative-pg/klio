@@ -117,9 +117,9 @@ func (b backupServiceImplementation) Backup(
 		return nil, err
 	}
 
-	// Step 3: verify the backup on tier1. A corruption failure is recorded
-	// on the runs counter with failure_category="verification"; a clean
-	// verification is folded into the successful-backup recording below.
+	// Verify the backup on tier1. A corruption failure is recorded on the
+	// runs counter with failure_category="verification"; a clean verification
+	// is folded into the successful-backup recording below.
 	corruption, verifyErr := b.runVerify(ctx, backupName)
 	if corruption {
 		recordBackupFailure(ctx, cluster.Name, time.Since(backupStart), verifyErr)

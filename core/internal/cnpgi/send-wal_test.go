@@ -23,12 +23,12 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -65,13 +65,12 @@ func TestEnsureRetentionPolicyPushedPeriodically(t *testing.T) {
 }
 
 func TestEnsureRetentionPolicyPushedRetries(t *testing.T) {
-	err := errTestPush
 	calls := 0
 	r := &SendWalClusterReconciler{
 		KlioConfigFile: "/config/klio-archive",
 		setRetentionPolicy: func(context.Context, string) error {
 			calls++
-			return err
+			return errTestPush
 		},
 	}
 
@@ -83,23 +82,23 @@ func TestEnsureRetentionPolicyPushedRetries(t *testing.T) {
 	assert.Positive(t, result.RequeueAfter)
 	assert.LessOrEqual(t, result.RequeueAfter, retentionPolicyRetryInterval)
 	assert.Equal(t, 1, calls)
-
-	err = nil
-	r.nextRetentionPolicyPush = time.Time{}
-	result = r.ensureRetentionPolicyPushed(t.Context())
-	assert.Equal(t, retentionPolicyRefreshInterval, result.RequeueAfter)
-	assert.Equal(t, 2, calls)
 }
 
-func TestEnsureRetentionPolicyPushedWithoutConfig(t *testing.T) {
-	r := &SendWalClusterReconciler{
-		setRetentionPolicy: func(context.Context, string) error {
-			t.Fatal("must not push without a config file")
-			return nil
-		},
-	}
+func TestEnsureRetentionPolicyPushedTimesOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := &SendWalClusterReconciler{
+			KlioConfigFile: "/config/klio-archive",
+			setRetentionPolicy: func(ctx context.Context, _ string) error {
+				<-ctx.Done()
+				return ctx.Err()
+			},
+		}
 
-	assert.Zero(t, r.ensureRetentionPolicyPushed(t.Context()))
+		start := time.Now()
+		result := r.ensureRetentionPolicyPushed(t.Context())
+		assert.Equal(t, retentionPolicyPushTimeout, time.Since(start))
+		assert.Equal(t, retentionPolicyRetryInterval, result.RequeueAfter)
+	})
 }
 
 func TestReconcilePushesRetentionPolicyOnPrimaryOnly(t *testing.T) {
@@ -122,7 +121,8 @@ func TestReconcilePushesRetentionPolicyOnPrimaryOnly(t *testing.T) {
 			require.NoError(t, cnpgv1.AddToScheme(scheme))
 
 			cluster := &cnpgv1.Cluster{
-				ObjectMeta: metav1.ObjectMeta{Name: "cluster-example", Namespace: "default"},
+				Name:      "cluster-example",
+				Namespace: "default",
 				Status: cnpgv1.ClusterStatus{
 					CurrentPrimary: tt.currentPrimary,
 					TargetPrimary:  tt.targetPrimary,

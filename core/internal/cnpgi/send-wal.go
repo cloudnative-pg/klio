@@ -185,10 +185,6 @@ func (r *SendWalClusterReconciler) reconcileSendWAL(ctx context.Context, isPrima
 // retentionPolicyRetryInterval, even when Cluster changes trigger reconciles
 // in between.
 func (r *SendWalClusterReconciler) ensureRetentionPolicyPushed(ctx context.Context) reconcile.Result {
-	if r.KlioConfigFile == "" {
-		return reconcile.Result{}
-	}
-
 	if wait := time.Until(r.nextRetentionPolicyPush); wait > 0 {
 		return reconcile.Result{RequeueAfter: wait}
 	}
