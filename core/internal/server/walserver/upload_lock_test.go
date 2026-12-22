@@ -101,9 +101,14 @@ func (s *putStream) sendBlock(walName string, block []byte) {
 func (s *putStream) waitFlushed(t *testing.T, position uint64) {
 	t.Helper()
 
-	for flushed := range s.flushed {
-		if flushed == position {
-			return
+	for {
+		select {
+		case flushed := <-s.flushed:
+			if flushed == position {
+				return
+			}
+		case err := <-s.done:
+			require.FailNow(t, "the Put call ended before the flush", "error: %v", err)
 		}
 	}
 }

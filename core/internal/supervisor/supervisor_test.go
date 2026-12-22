@@ -50,3 +50,22 @@ func TestStopAfterPendingStart(t *testing.T) {
 	require.NoError(t, service.StopProcess(t.Context(), errors.New("end of the test")))
 	require.Eventually(t, func() bool { return !service.IsProcessRunning() }, 5*time.Second, 10*time.Millisecond)
 }
+
+// TestAutomaticRestart verifies that a process that exited on its own is
+// restarted, unless a stop was requested after it exited.
+func TestAutomaticRestart(t *testing.T) {
+	service := NewService(&Definition{Exec: "false", AutoRestart: true})
+
+	require.NoError(t, service.StartProcess(t.Context()))
+	<-service.startRequests
+	service.internalStartProcess(t.Context())
+	require.Eventually(t, func() bool { return !service.IsProcessRunning() }, 5*time.Second, 10*time.Millisecond)
+
+	service.triggerRestartWhenNeeded(t.Context())
+	require.Len(t, service.startRequests, 1)
+	<-service.startRequests
+
+	require.NoError(t, service.EnsureProcessStopped(t.Context(), errors.New("demoted")))
+	service.triggerRestartWhenNeeded(t.Context())
+	require.Empty(t, service.startRequests)
+}
