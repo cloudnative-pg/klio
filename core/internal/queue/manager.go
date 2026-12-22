@@ -58,6 +58,11 @@ var errWALFilterUnsupported = errors.New("WAL name filtering is only supported f
 // name alone would select WAL files of unrelated clusters.
 var errWALFilterRequiresCluster = errors.New("WAL name filtering requires a cluster name")
 
+// dlqMu serializes the listings and purges of the dead-letter queues, run by
+// the consumers of every cluster and by the admin commands: a listing fails
+// if entries are deleted while it reads them.
+var dlqMu sync.Mutex //nolint:gochecknoglobals // shared by every StreamManager of the process
+
 // FailedTask represents a task that has failed and has been sent to the Dead Letter Queue (DLQ) stream.
 type FailedTask[T clusterTask] struct {
 	// Sequence is the sequence number of the message in the DLQ stream.
@@ -408,6 +413,9 @@ func purgeDLQEntries[T clusterTask](
 		return 0, nil
 	}
 
+	dlqMu.Lock()
+	defer dlqMu.Unlock()
+
 	dlqStream, err := m.loadStreamOrNil(dlqName)
 	if err != nil {
 		return 0, err
@@ -572,6 +580,9 @@ func listFailedTasks[T clusterTask](
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+
+	dlqMu.Lock()
+	defer dlqMu.Unlock()
 
 	// Snapshot how many entries the DLQ stream holds so listPager can detect a
 	// short read and avoid returning a silently truncated listing.

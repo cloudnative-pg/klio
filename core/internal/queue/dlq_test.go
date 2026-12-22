@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -443,4 +444,50 @@ func TestBackupConsumerPurgesDLQOnSuccess(t *testing.T) {
 		return infoErr == nil && info.State.Msgs == 0
 	}, 5*time.Second, 50*time.Millisecond,
 		"a successful backup must purge the cluster's dead-letter queue entries")
+}
+
+// TestConcurrentWALRetriesPurgeEveryDLQEntry checks that the retried WAL
+// tasks of several clusters, succeeding together, purge every dead-letter
+// queue entry and release every original message.
+func TestConcurrentWALRetriesPurgeEveryDLQEntry(t *testing.T) {
+	const clusters, walsPerCluster = 5, 2
+
+	conn, _ := newDLQTestConn(t)
+	fastConsumers(conn, 1)
+	ctx := t.Context()
+
+	var fail atomic.Bool
+	fail.Store(true)
+	startWALConsumer(t, conn, func(context.Context, *WALTask) error {
+		if fail.Load() {
+			return errTestRelay
+		}
+
+		return nil
+	})
+
+	for c := range clusters {
+		for w := range walsPerCluster {
+			publishWAL(t, conn, fmt.Sprintf("cluster-%d", c), fmt.Sprintf("00000001000000000000000%d", w+1))
+		}
+	}
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		failed, err := conn.ListFailedWALTasks(ctx)
+		assert.NoError(c, err)
+		assert.Len(c, failed, clusters*walsPerCluster)
+	}, 10*time.Second, 50*time.Millisecond)
+
+	fail.Store(false)
+	require.NoError(t, conn.RetryFailedWALTasks(ctx))
+
+	walStream := streamHandle(ctx, t, conn.conn, klioWalStreamName)
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		info, err := walStream.Info(ctx)
+		if assert.NoError(c, err) {
+			assert.Zero(c, info.State.Msgs, "the WAL stream must release every original message")
+		}
+		failed, err := conn.ListFailedWALTasks(ctx)
+		assert.NoError(c, err)
+		assert.Empty(c, failed, "a succeeded retry must not stay in the dead-letter queue")
+	}, 10*time.Second, 50*time.Millisecond)
 }
