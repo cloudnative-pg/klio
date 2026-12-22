@@ -21,10 +21,12 @@ package server
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/spf13/afero"
 
+	"github.com/cloudnative-pg/klio/core/internal/tier2"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -114,11 +116,51 @@ func TestInitializeTier2CreatesDirectories(t *testing.T) {
 	cfg := newTestServerConfig()
 	fs := afero.NewMemMapFs()
 
-	_ = initializeTier2(context.Background(), fs, cfg)
+	backend, err := tier2.NewBackend(&cfg.Tier2)
+	if err != nil {
+		t.Fatalf("NewBackend() error = %v, want nil", err)
+	}
+
+	_ = initializeTier2(context.Background(), fs, cfg, backend)
 
 	assertDirExists(t, fs, cfg.Tier2.CacheDirectory)
 	assertDirNotExists(t, fs, cfg.QueueDirectory)
 	assertDirNotExists(t, fs, cfg.Tier1.Wal.WALPath)
 	assertDirNotExists(t, fs, cfg.Tier1.Base.RepositoryDirectory)
 	assertDirNotExists(t, fs, cfg.Tier1.Base.CacheDirectory)
+}
+
+// TestInitializeRepositoryValidatesTier1 verifies that an invalid tier1
+// configuration (no TLS) is rejected before any directory is created.
+func TestInitializeRepositoryValidatesTier1(t *testing.T) {
+	cfg := newTestServerConfig()
+	fs := afero.NewMemMapFs()
+
+	if err := initializeRepository(context.Background(), serverOpts{tier1: true, fs: fs, cfg: cfg}); err == nil {
+		t.Fatal("expected an error, got nil")
+	}
+
+	assertDirNotExists(t, fs, cfg.QueueDirectory)
+	assertDirNotExists(t, fs, cfg.Tier1.Wal.WALPath)
+	assertDirNotExists(t, fs, cfg.Tier1.Base.RepositoryDirectory)
+	assertDirNotExists(t, fs, cfg.Tier1.Base.CacheDirectory)
+}
+
+// TestInitializeRepositoryValidatesTier2 verifies that an unconfigured tier2
+// is rejected before the tier2 cache directory is created.
+func TestInitializeRepositoryValidatesTier2(t *testing.T) {
+	cfg := newTestServerConfig()
+	fs := afero.NewMemMapFs()
+
+	backend, err := tier2.NewBackend(&cfg.Tier2)
+	if err != nil {
+		t.Fatalf("NewBackend() error = %v, want nil", err)
+	}
+
+	err = initializeRepository(context.Background(), serverOpts{fs: fs, cfg: cfg, tier2Backend: backend})
+	if !errors.Is(err, config.ErrMissingTier2Configuration) {
+		t.Fatalf("initializeRepository() error = %v, want %v", err, config.ErrMissingTier2Configuration)
+	}
+
+	assertDirNotExists(t, fs, cfg.Tier2.CacheDirectory)
 }

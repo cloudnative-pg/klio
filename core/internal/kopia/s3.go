@@ -25,7 +25,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path"
 	"strings"
 
 	"github.com/cloudnative-pg/machinery/pkg/log"
@@ -44,7 +43,8 @@ type S3RepoOpts struct {
 	// Region is the AWS region where the S3 bucket is located.
 	Region string
 
-	// Prefix is the path prefix within the bucket where repository data is stored.
+	// Prefix is the exact object key prefix of the repository, including any
+	// trailing slash.
 	Prefix string
 
 	// AccessKeyID is the AWS access key ID for authentication.
@@ -155,7 +155,7 @@ func getCommonS3Args(cfg S3RepoOpts) ([]string, error) {
 	args = append(args,
 		"--bucket="+cfg.BucketName,
 		"--cache-directory="+cfg.CacheDirectory,
-		"--prefix="+path.Join(cfg.Prefix, "base")+"/",
+		"--prefix="+cfg.Prefix,
 		"--disable-file-logging",
 	)
 

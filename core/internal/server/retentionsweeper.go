@@ -52,6 +52,7 @@ type RetentionSweeper struct {
 	Config               *config.ServerConfig
 	Tier1KopiaConfigFile string
 	Tier2KopiaConfigFile string
+	Tier2Backend         tier2.Backend
 	QueueURL             string
 	RunID                string
 	RunSecret            string
@@ -145,7 +146,7 @@ func (s *RetentionSweeper) buildSweeperOptions(ctx context.Context) (*retention.
 	// When tier2 is configured, wire it so the sweep also prunes tier2
 	// backups and WAL. Without tier2 the sweep only prunes tier1.
 	if s.Tier2KopiaConfigFile != "" {
-		tier2WALFS, err := tier2.ConnectWAL(ctx, &s.Config.Tier2)
+		tier2WALFS, err := tier2.ConnectWAL(ctx, s.Tier2Backend)
 		if err != nil {
 			return nil, fmt.Errorf("error while connecting to tier2 WAL storage: %w", err)
 		}

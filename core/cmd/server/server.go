@@ -31,6 +31,7 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/kopia"
 	"github.com/cloudnative-pg/klio/core/internal/server"
 	"github.com/cloudnative-pg/klio/core/internal/server/kopiaconfig"
+	"github.com/cloudnative-pg/klio/core/internal/tier2"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -84,7 +85,9 @@ func setupTier1KopiaConfig(ctx context.Context, configFile string, cfg *config.T
 
 type serverOpts struct {
 	tier1 bool
-	tier2 bool
+
+	// tier2Backend is the tier 2 storage backend, nil when tier 2 is disabled.
+	tier2Backend tier2.Backend
 
 	fs              afero.Fs
 	cfg             *config.ServerConfig
@@ -103,6 +106,7 @@ type tier2ConfigFiles struct {
 func setupTier2ConfigFiles(
 	ctx context.Context,
 	cfg *config.Tier2Config,
+	backend tier2.Backend,
 ) (*tier2ConfigFiles, func(), error) {
 	contextLogger := log.FromContext(ctx)
 
@@ -166,6 +170,7 @@ func setupTier2ConfigFiles(
 		ctx,
 		rwConfigFileName,
 		cfg,
+		backend,
 		false,
 	); err != nil {
 		cleanup()
@@ -176,6 +181,7 @@ func setupTier2ConfigFiles(
 		ctx,
 		roConfigFileName,
 		cfg,
+		backend,
 		true,
 	); err != nil {
 		cleanup()
@@ -214,10 +220,6 @@ func runServer(ctx context.Context, opts serverOpts) error {
 
 	// Configure tier1
 	if opts.tier1 {
-		if err := opts.cfg.RequireTier1(); err != nil {
-			return fmt.Errorf("tier 1 opts.cfg validation error: %w", err)
-		}
-
 		tier1ConfigFile, err := os.CreateTemp("", "kopiaconfig_tier1_*")
 		if err != nil {
 			return fmt.Errorf("while writing a temporary Kopia config: %w", err)
@@ -254,13 +256,8 @@ func runServer(ctx context.Context, opts serverOpts) error {
 	}
 
 	// Configure tier2
-	//nolint:nestif
-	if opts.tier2 {
-		if err := opts.cfg.RequireTier2(); err != nil {
-			return fmt.Errorf("tier 2 opts.cfg validation error: %w", err)
-		}
-
-		tier2Configs, tier2Cleanup, err := setupTier2ConfigFiles(ctx, &opts.cfg.Tier2)
+	if opts.tier2Backend != nil {
+		tier2Configs, tier2Cleanup, err := setupTier2ConfigFiles(ctx, &opts.cfg.Tier2, opts.tier2Backend)
 		if err != nil {
 			return err
 		}
@@ -281,17 +278,18 @@ func runServer(ctx context.Context, opts serverOpts) error {
 			}
 		}
 
-		tier2 := suture.NewSimple("tier2")
-		tier2.Add(&server.Tier2KopiaServer{
+		tier2Supervisor := suture.NewSimple("tier2")
+		tier2Supervisor.Add(&server.Tier2KopiaServer{
 			Config:      opts.cfg,
 			KopiaConfig: tier2ROConfigFileName,
 			RunID:       opts.runID,
 			RunSecret:   opts.runSecret,
 		})
-		tier2.Add(&server.Tier2WALServer{
-			Config: opts.cfg,
+		tier2Supervisor.Add(&server.Tier2WALServer{
+			Config:  opts.cfg,
+			Backend: opts.tier2Backend,
 		})
-		klio.Add(tier2)
+		klio.Add(tier2Supervisor)
 	}
 
 	// The backup consumer performs the post-backup processing (tier1
@@ -301,8 +299,8 @@ func runServer(ctx context.Context, opts serverOpts) error {
 	// configured Tier2KopiaConfigFile is empty and the consumer only runs
 	// tier1 maintenance.
 	if opts.tier1 {
-		// We can skip the validation here: tier1 (and tier2, if enabled)
-		// have already been validated above.
+		// We can skip the validation here: initializeRepository has already
+		// validated tier1 (and tier2, if enabled).
 		postBackup := suture.NewSimple("postbackup")
 		postBackup.Add(&server.BackupConsumer{
 			Config:               opts.cfg,
@@ -316,15 +314,17 @@ func runServer(ctx context.Context, opts serverOpts) error {
 			Config:               opts.cfg,
 			Tier1KopiaConfigFile: tier1ConfigFileName,
 			Tier2KopiaConfigFile: tier2RWConfigFileName,
+			Tier2Backend:         opts.tier2Backend,
 			QueueURL:             queueURL,
 			RunID:                opts.runID,
 			RunSecret:            opts.runSecret,
 		})
 
 		// The WAL relay to tier2 only makes sense when tier2 is configured.
-		if opts.tier2 {
+		if opts.tier2Backend != nil {
 			postBackup.Add(&server.Tier2WALConsumer{
 				Config:   opts.cfg,
+				Backend:  opts.tier2Backend,
 				QueueURL: queueURL,
 			})
 		}

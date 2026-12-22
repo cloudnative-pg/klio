@@ -33,14 +33,28 @@ import (
 )
 
 func initializeRepository(ctx context.Context, opts serverOpts) error {
+	// Validate every enabled tier before initializing any of them, so that an
+	// invalid configuration leaves no side effects behind.
+	if opts.tier1 {
+		if err := opts.cfg.RequireTier1(); err != nil {
+			return fmt.Errorf("tier 1 configuration validation error: %w", err)
+		}
+	}
+
+	if opts.tier2Backend != nil {
+		if err := opts.cfg.RequireTier2(); err != nil {
+			return fmt.Errorf("tier 2 configuration validation error: %w", err)
+		}
+	}
+
 	if opts.tier1 {
 		if err := initializeTier1(ctx, opts.fs, opts.cfg); err != nil {
 			return err
 		}
 	}
 
-	if opts.tier2 {
-		if err := initializeTier2(ctx, opts.fs, opts.cfg); err != nil {
+	if opts.tier2Backend != nil {
+		if err := initializeTier2(ctx, opts.fs, opts.cfg, opts.tier2Backend); err != nil {
 			return err
 		}
 	}
@@ -84,22 +98,22 @@ func initializeTier1(ctx context.Context, fs afero.Fs, cfg *config.ServerConfig)
 	return initialize.Run(ctx, initialize.NewTier1Options(fs, &cfg.Tier1))
 }
 
-func initializeTier2(ctx context.Context, fs afero.Fs, cfg *config.ServerConfig) error {
+func initializeTier2(ctx context.Context, fs afero.Fs, cfg *config.ServerConfig, backend tier2.Backend) error {
 	if err := fs.MkdirAll(cfg.Tier2.CacheDirectory, 0o750); err != nil {
 		return fmt.Errorf("while ensuring that the tier2 cache directory exists: %w", err)
 	}
 
-	tier2BaseFS, err := tier2.ConnectBase(ctx, &cfg.Tier2)
+	tier2BaseFS, err := tier2.ConnectBase(ctx, backend)
 	if err != nil {
 		return fmt.Errorf("error while connecting to tier2 (base): %w", err)
 	}
 
-	tier2WALFS, err := tier2.ConnectWAL(ctx, &cfg.Tier2)
+	tier2WALFS, err := tier2.ConnectWAL(ctx, backend)
 	if err != nil {
 		return fmt.Errorf("error while connecting to tier2 (wal): %w", err)
 	}
 
 	log.FromContext(ctx).Info("Ensuring tier2 repository is initialized.")
 
-	return initialize.Run(ctx, initialize.NewTier2Options(&cfg.Tier2, tier2WALFS, tier2BaseFS))
+	return initialize.Run(ctx, initialize.NewTier2Options(&cfg.Tier2, backend, tier2WALFS, tier2BaseFS))
 }

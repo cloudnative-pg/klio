@@ -32,6 +32,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/cloudnative-pg/klio/core/internal/opentelemetry"
+	"github.com/cloudnative-pg/klio/core/internal/tier2"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -84,15 +85,22 @@ var startCmd = &cobra.Command{
 			}
 		}
 
+		var tier2Backend tier2.Backend
 		if tier2Enabled {
 			if err := configuration.Tier2.LoadEncryptionKey(); err != nil {
 				return fmt.Errorf("could not load tier2 encryption key: %w", err)
 			}
+
+			backend, err := tier2.NewBackend(&configuration.Tier2)
+			if err != nil {
+				return fmt.Errorf("could not create the tier2 backend: %w", err)
+			}
+			tier2Backend = backend
 		}
 
 		opts := serverOpts{
 			tier1:           tier1Enabled,
-			tier2:           tier2Enabled,
+			tier2Backend:    tier2Backend,
 			fs:              afero.NewOsFs(),
 			cfg:             &configuration,
 			runID:           runID.String(),
