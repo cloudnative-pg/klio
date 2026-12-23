@@ -331,7 +331,7 @@ func (p *walPrefetcher) downloadDirect(ctx context.Context, walName, targetPath 
 // interrupted timeline) is visible, rather than being indistinguishable from a
 // complete-WAL restore.
 func (p *walPrefetcher) getPartialWAL(ctx context.Context, walName, targetPath string) error {
-	partialName := walName + ".partial"
+	partialName := wal.WithPartialSuffix(walName)
 	contextLogger := log.FromContext(ctx).WithValues("walName", partialName, "downloadType", "partial")
 
 	start := time.Now()
