@@ -62,6 +62,12 @@ vars:
   # registry of ci-machinery otherwise. olm:test does not use it: it always
   # pushes to and pulls from the ci-machinery local registry.
   OLM_REGISTRY: '{{ if .OLM_REGISTRY }}{{ .OLM_REGISTRY }}{{ else if .GITHUB_ACTIONS }}ghcr.io/{{ .REGISTRY_OWNER }}{{ else }}{{ .OLM_LOCAL_REGISTRY_ADDRESS }}{{ end }}'
+  # Kind cluster olm:deploy-to-kind creates and olm:teardown removes. The name
+  # needs a '.' for Dagger's DNS.
+  OLM_DEV_CLUSTER_NAME: klio.olm-dev
+  # Where olm:deploy-to-kind writes the kubeconfig of that cluster, relative to
+  # operator/. The *-kubeconfig pattern is in .gitignore.
+  OLM_DEV_KUBECONFIG_PATH: olm-dev-kubeconfig
 
 tasks:
 
@@ -853,9 +859,13 @@ tasks:
       vars:
         - KUBECONFIG_PATH
     cmds:
+      # An empty CLUSTER_NAME keeps the ci-machinery default
       - task: ci-machinery-infra:setup-kind
+        vars:
+          CLUSTER_NAME: '{{.CLUSTER_NAME}}'
       - task: ci-machinery-infra:export-kubeconfig
         vars:
+          CLUSTER_NAME: '{{.CLUSTER_NAME}}'
           WORKDIR: operator
           KUBECONFIG_PATH: '{{.KUBECONFIG_PATH}}'
           INTERNAL: 'true'
@@ -914,6 +924,82 @@ tasks:
         printf '\n# OpenShift labels.\nLABEL com.redhat.openshift.versions="%s"\n' \
           '{{ .OPENSHIFT_VERSIONS }}' >> olm-bundle/bundle.Dockerfile
 
+  olm:bundle:build:
+    desc: Render the OLM manifests, generate the bundle and build and push its image
+    summary: |
+      Runs olm:kustomization, olm:bundle:generate and the bundle:image task of
+      ci-machinery, in this order, so the tasks that need a bundle image build it
+      the same way.
+
+      It leaves olm-manifests and olm-bundle in operator/ and does not remove
+      them: the caller defers their removal, as olm:test still needs
+      olm-bundle/bundle for the OperatorHub fruit tests after the image is built.
+    internal: true
+    requires:
+      vars:
+        - OPERATOR_IMAGE
+        - SIDECAR_IMAGE
+        - PACKAGE_NAME
+        - BUNDLE_REGISTRY
+        - BUNDLE_IMAGE_NAME
+        - BUNDLE_TAG
+    cmds:
+      - task: olm:kustomization
+        vars:
+          OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
+          SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
+      - task: olm:bundle:generate
+        vars:
+          PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
+          EXTRA_ARGS: '--use-image-digests'
+      - task: ci-machinery-olm:bundle:image
+        vars:
+          WORKDIR: operator
+          IMAGE_REGISTRY: '{{ .BUNDLE_REGISTRY }}'
+          IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
+          IMAGE_TAG: '{{ .BUNDLE_TAG }}'
+          PLATFORMS: '{{ .PLATFORMS }}'
+
+  olm:testing:build:
+    desc: Build the images and bundle used for OLM testing
+    summary: |
+      Sets up the local registry, builds and pushes the operator and operand
+      images unless skipped, then generates and pushes the bundle image.
+
+      Leaves olm-manifests and olm-bundle in operator/ for the caller to
+      remove. The caller also owns cleanup of the registry, builder and
+      pushed images; the deployment task leaves them available for reuse.
+    internal: true
+    requires:
+      vars:
+        - OPERATOR_IMAGE
+        - SIDECAR_IMAGE
+        - VERSION
+        - PACKAGE_NAME
+        - REGISTRY
+        - BUNDLE_IMAGE_NAME
+        - BUNDLE_TAG
+        - PLATFORMS
+        - SKIP_CONTAINERS_BUILD
+    cmds:
+      - task: ci-machinery-infra:setup-container-registry
+      - task: olm:containerize
+        if: '[ "{{ .SKIP_CONTAINERS_BUILD }}" != "true" ]'
+        vars:
+          OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
+          SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
+          TAG: '{{ .VERSION }}'
+          PLATFORMS: '{{ .PLATFORMS }}'
+      - task: olm:bundle:build
+        vars:
+          OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
+          SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
+          PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
+          BUNDLE_REGISTRY: '{{ .REGISTRY }}'
+          BUNDLE_IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
+          BUNDLE_TAG: '{{ .BUNDLE_TAG }}'
+          PLATFORMS: '{{ .PLATFORMS }}'
+
   olm:test:
     desc: Run the OLM CI pipeline
     summary: |
@@ -944,31 +1030,19 @@ tasks:
     cmds:
       - defer:
           task: ci-machinery-infra:teardown
-      - task: ci-machinery-infra:setup-container-registry
-      - task: olm:containerize
-        if: '[ "{{ .SKIP_CONTAINERS_BUILD }}" != "true" ]'
-        vars:
-          OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
-          SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
-          TAG: '{{ .VERSION }}'
-          PLATFORMS: '{{ .PLATFORMS }}'
       - defer: rm -rf olm-manifests
-      - task: olm:kustomization
+      - defer: rm -rf olm-bundle
+      - task: olm:testing:build
         vars:
           OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
           SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
-      - defer: rm -rf olm-bundle
-      - task: olm:bundle:generate
-        vars:
+          VERSION: '{{ .VERSION }}'
           PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
-          EXTRA_ARGS: '--use-image-digests'
-      - task: ci-machinery-olm:bundle:image
-        vars:
-          WORKDIR: operator
-          IMAGE_REGISTRY: '{{ .REGISTRY }}'
-          IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
-          IMAGE_TAG: '{{ .BUNDLE_TAG }}'
+          REGISTRY: '{{ .REGISTRY }}'
+          BUNDLE_IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
+          BUNDLE_TAG: '{{ .BUNDLE_TAG }}'
           PLATFORMS: '{{ .PLATFORMS }}'
+          SKIP_CONTAINERS_BUILD: '{{ .SKIP_CONTAINERS_BUILD }}'
       - task: ci-machinery-olm:bundle:validate
         vars:
           BUNDLE_IMAGE: '{{ .BUNDLE_IMAGE }}'
@@ -1001,6 +1075,112 @@ tasks:
           VERSION: '{{ .VERSION }}'
           CI_YAML: 'config/olm/ci.yaml'
           COMPUTE_UPGRADE_EDGES: 'true'
+
+  olm:deploy-to-kind:
+    desc: Install the operator through OLM on a Kind cluster, for development
+    summary: |
+      Builds the operator and operand images and the OLM bundle, creates the
+      Kind cluster OLM_DEV_CLUSTER_NAME with OLM installed, and installs the
+      operator from a catalog holding only the bundle. Everything is left
+      running, and a kubeconfig usable from the host is written to
+      OLM_DEV_KUBECONFIG_PATH, relative to operator/.
+
+      Generated manifests and bundle files are removed when the task ends.
+      The built images remain in their registries; olm:teardown removes the
+      local registry, but not images pushed to other registries.
+
+      Run it again to deploy a new build: the operator installed by a
+      previous run is removed first, and the cluster is reused. Run
+      olm:teardown to remove the cluster and the ci-machinery infrastructure.
+
+      When a step fails, the cluster and infrastructure are kept, so they
+      can be inspected. A failed run can be run again, or cleaned up with
+      olm:teardown.
+
+      SKIP_CONTAINERS_BUILD=true skips building the operator and operand
+      images: point OPERATOR_IMAGE and SIDECAR_IMAGE at images already pushed
+      to a registry the cluster can pull. PLATFORMS sets the platforms of the
+      images, linux/<host architecture> by default.
+    vars:
+      PLATFORMS: '{{ .PLATFORMS | default (print "linux/" ARCH) }}'
+      VERSION: '{{ .GIT_TAG_VERSION }}'
+      REGISTRY: '{{ .REGISTRY_NAME }}:{{ .REGISTRY_INTERNAL_PORT }}'
+      OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE | default (print .REGISTRY "/klio-operator-testing:" .VERSION) }}'
+      SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE | default (print .REGISTRY "/klio-testing:" .VERSION) }}'
+      PACKAGE_NAME: klio-operator
+      BUNDLE_IMAGE_NAME: klio-operator-testing
+      BUNDLE_TAG: '{{ .VERSION }}-bundle'
+      BUNDLE_IMAGE: '{{ .REGISTRY }}/{{ .BUNDLE_IMAGE_NAME }}:{{ .BUNDLE_TAG }}'
+      KUBECONFIG_PATH: './kubeconfig-internal'
+      SKIP_CONTAINERS_BUILD: '{{ .SKIP_CONTAINERS_BUILD | default "false" }}'
+    dir: operator
+    preconditions:
+      # Checked by ci-machinery's setup-kind too, but only after the build
+      - sh: '[[ "{{ .OLM_DEV_CLUSTER_NAME }}" == *.* ]]'
+        msg: "OLM_DEV_CLUSTER_NAME must contain a '.', got '{{ .OLM_DEV_CLUSTER_NAME }}'. Dagger's DNS does not resolve single-label names."
+    cmds:
+      - defer: rm -rf olm-manifests
+      - defer: rm -rf olm-bundle
+      - task: olm:testing:build
+        vars:
+          OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
+          SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
+          VERSION: '{{ .VERSION }}'
+          PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
+          REGISTRY: '{{ .REGISTRY }}'
+          BUNDLE_IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
+          BUNDLE_TAG: '{{ .BUNDLE_TAG }}'
+          PLATFORMS: '{{ .PLATFORMS }}'
+          SKIP_CONTAINERS_BUILD: '{{ .SKIP_CONTAINERS_BUILD }}'
+      - defer: rm -f {{ .KUBECONFIG_PATH | shellQuote }}
+      - task: olm:setup-kind-env
+        vars:
+          CLUSTER_NAME: '{{ .OLM_DEV_CLUSTER_NAME }}'
+          KUBECONFIG_PATH: '{{ .KUBECONFIG_PATH }}'
+      # Install does not upgrade an operator that is already there, so remove
+      # the one a previous run installed. Nothing to remove on a new cluster.
+      - task: ci-machinery-olm:catalog:uninstall
+        vars:
+          WORKDIR: operator
+          KUBECONFIG_PATH: '{{ .KUBECONFIG_PATH }}'
+          PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
+      - task: ci-machinery-olm:bundle:test-install
+        vars:
+          WORKDIR: operator
+          KUBECONFIG_PATH: '{{ .KUBECONFIG_PATH }}'
+          PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
+          BUNDLE_IMAGE: '{{ .BUNDLE_IMAGE }}'
+          # A tag of its own for every run: the Kind node keeps the catalog
+          # image it pulled, and would reuse it for a rebuild of the same version.
+          CATALOG_IMAGE: '{{ .REGISTRY }}/{{ .BUNDLE_IMAGE_NAME }}:{{ .VERSION }}-catalog-{{ now | unixEpoch }}'
+          PLATFORMS: '{{ .PLATFORMS }}'
+          SKIP_DELETE: 'true'
+      - task: ci-machinery-infra:export-kubeconfig
+        vars:
+          CLUSTER_NAME: '{{ .OLM_DEV_CLUSTER_NAME }}'
+          WORKDIR: operator
+          KUBECONFIG_PATH: '{{ .OLM_DEV_KUBECONFIG_PATH }}'
+          INTERNAL: 'false'
+
+  olm:teardown:
+    desc: Remove the Kind cluster and the ci-machinery infrastructure created by olm:deploy-to-kind
+    summary: |
+      Deletes the Kind cluster OLM_DEV_CLUSTER_NAME and its kubeconfig,
+      OLM_DEV_KUBECONFIG_PATH relative to operator/, then the ci-machinery
+      infrastructure: the local registry, the Docker builder, the Dagger
+      engine and the Docker network. The infrastructure is shared with the
+      other projects that use the ci-machinery defaults. Passes if some of
+      it is already gone.
+
+      Pass the same OLM_DEV_CLUSTER_NAME and OLM_DEV_KUBECONFIG_PATH given to
+      olm:deploy-to-kind, if it got any.
+    dir: operator
+    cmds:
+      - task: ci-machinery-infra:teardown-kind
+        vars:
+          CLUSTER_NAME: '{{ .OLM_DEV_CLUSTER_NAME }}'
+      - rm -f {{ .OLM_DEV_KUBECONFIG_PATH | shellQuote }}
+      - task: ci-machinery-infra:teardown
 
   olm:catalog-source:
     desc: Build the OLM CatalogSource YAML file
@@ -1056,21 +1236,15 @@ tasks:
     dir: operator
     cmds:
       - defer: rm -rf olm-manifests
-      - task: olm:kustomization
+      - defer: rm -rf olm-bundle
+      - task: olm:bundle:build
         vars:
           OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
           SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
-      - defer: rm -rf olm-bundle
-      - task: olm:bundle:generate
-        vars:
           PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
-          EXTRA_ARGS: '--use-image-digests'
-      - task: ci-machinery-olm:bundle:image
-        vars:
-          WORKDIR: operator
-          IMAGE_REGISTRY: '{{ .REGISTRY }}'
-          IMAGE_NAME: '{{ .PACKAGE_NAME }}'
-          IMAGE_TAG: '{{ .IMAGE_TAG }}-bundle'
+          BUNDLE_REGISTRY: '{{ .REGISTRY }}'
+          BUNDLE_IMAGE_NAME: '{{ .PACKAGE_NAME }}'
+          BUNDLE_TAG: '{{ .IMAGE_TAG }}-bundle'
           PLATFORMS: '{{ .PLATFORMS }}'
       - defer: rm -rf '{{ .CATALOG_DIR }}'
       - task: ci-machinery-olm:catalog:generate

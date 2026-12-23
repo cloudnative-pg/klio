@@ -2,10 +2,11 @@
 sidebar_position: 3
 ---
 
-# Testing the OLM bundle
+# Testing and deploying the OLM bundle
 
 This guide explains how to build and test the Klio OLM (Operator
-Lifecycle Manager) bundle. The tasks come from
+Lifecycle Manager) bundle, and how to install the operator through OLM on
+a local Kind cluster to work with it. The tasks come from
 [`ci-machinery`](https://github.com/cloudnative-pg/ci-machinery),
 which `Taskfile.yml` includes twice, as `ci-machinery-infra` and
 `ci-machinery-olm`.
@@ -83,6 +84,68 @@ last step.
   derived from `git describe`.
 - `PLATFORMS` sets the platforms of the bundle and catalog images,
   `linux/<host architecture>` by default.
+
+## Deploying through OLM for development
+
+```bash
+task olm:deploy-to-kind
+```
+
+This command will, in order:
+
+- Start the local container registry, `registry.cnpg:5000`
+- Build and push the operator and operand images, render the OLM
+  manifests, then generate the bundle and build and push its image
+- Create the Kind cluster `klio.olm-dev` with OLM installed, or reuse it
+  if it exists
+- Remove the operator a previous run installed, if any, and install the
+  operator from a catalog holding only the bundle
+- Write the kubeconfig of the cluster to `operator/olm-dev-kubeconfig`
+
+The operator, the cluster and the `ci-machinery` infrastructure keep
+running. Generated manifests and bundle files are removed when the task
+ends, but the built images remain in their registries:
+
+```bash
+export KUBECONFIG=operator/olm-dev-kubeconfig
+kubectl get csv -n operators
+```
+
+To deploy a new build, run `task olm:deploy-to-kind` again. The cluster
+is reused and the operator is replaced.
+
+If a step fails, the cluster and infrastructure are kept, so you can look
+at why, for example, a CSV didn't reach the `Succeeded` phase. Run the task
+again once fixed, or remove them as described below.
+
+To remove the cluster and `ci-machinery` infrastructure, run:
+
+```bash
+task olm:teardown
+```
+
+The deployment shares the `ci-machinery` infrastructure with `olm:test`.
+Run `olm:teardown` before `olm:test`: the end of `olm:test` removes the
+registry, the builder and the Dagger engine the deployment uses, then
+fails to remove the Docker network the Kind cluster is still attached to.
+
+### Options
+
+- `SKIP_CONTAINERS_BUILD=true` skips building the operator and operand
+  images. Set `OPERATOR_IMAGE` and `SIDECAR_IMAGE` to images already
+  pushed to a registry the cluster can pull from.
+- `OPERATOR_IMAGE` and `SIDECAR_IMAGE` set the operator and operand
+  images, `registry.cnpg:5000/klio-operator-testing:<version>` and
+  `registry.cnpg:5000/klio-testing:<version>` by default.
+- `PLATFORMS` sets the platforms of the images,
+  `linux/<host architecture>` by default.
+- `OLM_DEV_CLUSTER_NAME` sets the name of the Kind cluster,
+  `klio.olm-dev` by default. It must contain a `.`. Pass the same value
+  to `olm:teardown`.
+- `OLM_DEV_KUBECONFIG_PATH` sets the path of the kubeconfig, relative to
+  `operator/`, `olm-dev-kubeconfig` by default. Pass the same value to
+  `olm:teardown`. The default is ignored by Git: a path that doesn't end
+  in `-kubeconfig` is not.
 
 ## CI
 
