@@ -103,7 +103,8 @@ This command will, in order:
 - Write the kubeconfig of the cluster to `operator/olm-dev-kubeconfig`
 
 The operator, the cluster and the `ci-machinery` infrastructure keep
-running:
+running. Generated manifests and bundle files are removed when the task
+ends, but the built images remain in their registries:
 
 ```bash
 export KUBECONFIG=operator/olm-dev-kubeconfig
@@ -113,11 +114,11 @@ kubectl get csv -n operators
 To deploy a new build, run `task olm:deploy-to-kind` again. The cluster
 is reused and the operator is replaced.
 
-If a step fails, nothing is removed, so you can look at the cluster, for
-example at why a CSV didn't reach the `Succeeded` phase. Run the task
-again once fixed, or remove everything as described below.
+If a step fails, the cluster and infrastructure are kept, so you can look
+at why, for example, a CSV didn't reach the `Succeeded` phase. Run the task
+again once fixed, or remove them as described below.
 
-To remove everything, run:
+To remove the cluster and `ci-machinery` infrastructure, run:
 
 ```bash
 task olm:teardown

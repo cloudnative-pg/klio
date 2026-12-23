@@ -960,6 +960,46 @@ tasks:
           IMAGE_TAG: '{{ .BUNDLE_TAG }}'
           PLATFORMS: '{{ .PLATFORMS }}'
 
+  olm:testing:build:
+    desc: Build the images and bundle used for OLM testing
+    summary: |
+      Sets up the local registry, builds and pushes the operator and operand
+      images unless skipped, then generates and pushes the bundle image.
+
+      Leaves olm-manifests and olm-bundle in operator/ for the caller to
+      remove. The caller also owns cleanup of the registry, builder and
+      pushed images; the deployment task leaves them available for reuse.
+    internal: true
+    requires:
+      vars:
+        - OPERATOR_IMAGE
+        - SIDECAR_IMAGE
+        - VERSION
+        - PACKAGE_NAME
+        - REGISTRY
+        - BUNDLE_IMAGE_NAME
+        - BUNDLE_TAG
+        - PLATFORMS
+        - SKIP_CONTAINERS_BUILD
+    cmds:
+      - task: ci-machinery-infra:setup-container-registry
+      - task: olm:containerize
+        if: '[ "{{ .SKIP_CONTAINERS_BUILD }}" != "true" ]'
+        vars:
+          OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
+          SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
+          TAG: '{{ .VERSION }}'
+          PLATFORMS: '{{ .PLATFORMS }}'
+      - task: olm:bundle:build
+        vars:
+          OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
+          SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
+          PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
+          BUNDLE_REGISTRY: '{{ .REGISTRY }}'
+          BUNDLE_IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
+          BUNDLE_TAG: '{{ .BUNDLE_TAG }}'
+          PLATFORMS: '{{ .PLATFORMS }}'
+
   olm:test:
     desc: Run the OLM CI pipeline
     summary: |
@@ -990,25 +1030,19 @@ tasks:
     cmds:
       - defer:
           task: ci-machinery-infra:teardown
-      - task: ci-machinery-infra:setup-container-registry
-      - task: olm:containerize
-        if: '[ "{{ .SKIP_CONTAINERS_BUILD }}" != "true" ]'
-        vars:
-          OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
-          SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
-          TAG: '{{ .VERSION }}'
-          PLATFORMS: '{{ .PLATFORMS }}'
       - defer: rm -rf olm-manifests
       - defer: rm -rf olm-bundle
-      - task: olm:bundle:build
+      - task: olm:testing:build
         vars:
           OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
           SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
+          VERSION: '{{ .VERSION }}'
           PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
-          BUNDLE_REGISTRY: '{{ .REGISTRY }}'
+          REGISTRY: '{{ .REGISTRY }}'
           BUNDLE_IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
           BUNDLE_TAG: '{{ .BUNDLE_TAG }}'
           PLATFORMS: '{{ .PLATFORMS }}'
+          SKIP_CONTAINERS_BUILD: '{{ .SKIP_CONTAINERS_BUILD }}'
       - task: ci-machinery-olm:bundle:validate
         vars:
           BUNDLE_IMAGE: '{{ .BUNDLE_IMAGE }}'
@@ -1051,12 +1085,16 @@ tasks:
       running, and a kubeconfig usable from the host is written to
       OLM_DEV_KUBECONFIG_PATH, relative to operator/.
 
+      Generated manifests and bundle files are removed when the task ends.
+      The built images remain in their registries; olm:teardown removes the
+      local registry, but not images pushed to other registries.
+
       Run it again to deploy a new build: the operator installed by a
       previous run is removed first, and the cluster is reused. Run
       olm:teardown to remove the cluster and the ci-machinery infrastructure.
 
-      When a step fails, whatever it created is kept, so the cluster can be
-      inspected. A failed run can be run again, or cleaned up with
+      When a step fails, the cluster and infrastructure are kept, so they
+      can be inspected. A failed run can be run again, or cleaned up with
       olm:teardown.
 
       SKIP_CONTAINERS_BUILD=true skips building the operator and operand
@@ -1081,25 +1119,19 @@ tasks:
       - sh: '[[ "{{ .OLM_DEV_CLUSTER_NAME }}" == *.* ]]'
         msg: "OLM_DEV_CLUSTER_NAME must contain a '.', got '{{ .OLM_DEV_CLUSTER_NAME }}'. Dagger's DNS does not resolve single-label names."
     cmds:
-      - task: ci-machinery-infra:setup-container-registry
-      - task: olm:containerize
-        if: '[ "{{ .SKIP_CONTAINERS_BUILD }}" != "true" ]'
-        vars:
-          OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
-          SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
-          TAG: '{{ .VERSION }}'
-          PLATFORMS: '{{ .PLATFORMS }}'
       - defer: rm -rf olm-manifests
       - defer: rm -rf olm-bundle
-      - task: olm:bundle:build
+      - task: olm:testing:build
         vars:
           OPERATOR_IMAGE: '{{ .OPERATOR_IMAGE }}'
           SIDECAR_IMAGE: '{{ .SIDECAR_IMAGE }}'
+          VERSION: '{{ .VERSION }}'
           PACKAGE_NAME: '{{ .PACKAGE_NAME }}'
-          BUNDLE_REGISTRY: '{{ .REGISTRY }}'
+          REGISTRY: '{{ .REGISTRY }}'
           BUNDLE_IMAGE_NAME: '{{ .BUNDLE_IMAGE_NAME }}'
           BUNDLE_TAG: '{{ .BUNDLE_TAG }}'
           PLATFORMS: '{{ .PLATFORMS }}'
+          SKIP_CONTAINERS_BUILD: '{{ .SKIP_CONTAINERS_BUILD }}'
       - defer: rm -f {{ .KUBECONFIG_PATH | shellQuote }}
       - task: olm:setup-kind-env
         vars:
