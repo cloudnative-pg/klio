@@ -49,14 +49,14 @@ For each failed task, do one of the following:
 - Retry it, if the cause is fixed (for example, Tier 2 was unreachable):
 
   ```bash
-  klio admin queue wal retry
+  klio admin queue wal retry <cluster-name>
   ```
 
 - Discard it, if it cannot succeed. Tier 1 can then remove the WAL files that
   task was holding back:
 
   ```bash
-  klio admin queue wal discard
+  klio admin queue wal discard <cluster-name>
   ```
 
 Discarding means those WAL files will not reach Tier 2.
