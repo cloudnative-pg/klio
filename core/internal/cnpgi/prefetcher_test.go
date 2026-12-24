@@ -499,3 +499,28 @@ func TestGetCompleteWALCacheHit(t *testing.T) {
 		})
 	}
 }
+
+// TestRequestRecreatesSpoolDir checks that a request works after the spool
+// directory was removed, as when a recovery is retried.
+func TestRequestRecreatesSpoolDir(t *testing.T) {
+	const walName = "000000010000000000000001"
+
+	pgWAL := filepath.Join(t.TempDir(), "pg_wal")
+	spoolDir := filepath.Join(pgWAL, spoolDirName, "tier1")
+	require.NoError(t, os.MkdirAll(spoolDir, 0o700))
+
+	p := newWALPrefetcher(spoolDir, nil, 2, 2)
+	defer func() { _ = p.Close() }()
+
+	require.NoError(t, os.RemoveAll(pgWAL))
+
+	spoolPath := filepath.Join(t.TempDir(), walName)
+	require.NoError(t, os.WriteFile(spoolPath, []byte("wal"), 0o600))
+	entry := &walEntry{state: walStateReady, spoolPath: spoolPath, done: make(chan struct{})}
+	close(entry.done)
+	p.entries[walName] = entry
+
+	_, err := p.Request(t.Context(), walName, filepath.Join(t.TempDir(), walName))
+	require.NoError(t, err)
+	assert.DirExists(t, spoolDir)
+}
