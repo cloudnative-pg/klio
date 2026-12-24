@@ -135,6 +135,11 @@ func newWALPrefetcher(
 func (p *walPrefetcher) Request(ctx context.Context, walName, targetPath string) (bool, error) {
 	contextLogger := log.FromContext(ctx).WithValues("walName", walName)
 
+	// A retried recovery replaces PGDATA, which contains the spool directory.
+	if err := os.MkdirAll(p.spoolDir, 0o700); err != nil {
+		return false, fmt.Errorf("creating spool directory %q: %w", p.spoolDir, err)
+	}
+
 	// Try to get complete WAL from cache or download.
 	cacheHit, err := p.getCompleteWAL(ctx, walName, targetPath)
 	if err == nil {
