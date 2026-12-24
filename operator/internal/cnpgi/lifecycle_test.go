@@ -1141,6 +1141,51 @@ func TestSidecarSecurityContext(t *testing.T) {
 	})
 }
 
+// TestSidecarStartupProbe asserts that the sidecar always gets the Klio
+// startup handler, and that the timing fields set by the user are kept.
+func TestSidecarStartupProbe(t *testing.T) {
+	testCases := []struct {
+		name             string
+		probe            *corev1.Probe
+		wantFailures     int32
+		wantPeriod       int32
+		wantInitialDelay int32
+	}{
+		{name: "default", wantFailures: 30, wantPeriod: 1},
+		{
+			name: "user handler is replaced, timing is kept",
+			probe: &corev1.Probe{
+				Exec:                &corev1.ExecAction{Command: []string{"true"}},
+				FailureThreshold:    120,
+				InitialDelaySeconds: 3,
+			},
+			wantFailures:     120,
+			wantPeriod:       1,
+			wantInitialDelay: 3,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			clusterPC := &kliov1alpha1.PluginConfiguration{
+				Spec: kliov1alpha1.PluginConfigurationSpec{
+					Containers: []corev1.Container{
+						{Name: KlioPluginContainerName, StartupProbe: tc.probe},
+					},
+				},
+			}
+
+			sidecar := buildInstanceSidecarTemplate(testPodName, &cnpgv1.Cluster{}, clusterPC, true)
+			probe := sidecar.StartupProbe
+			require.NotNil(t, probe)
+			assert.Equal(t, []string{"/usr/bin/klio", "cnpgi", "healthcheck"}, probe.Exec.Command)
+			assert.Equal(t, tc.wantFailures, probe.FailureThreshold)
+			assert.Equal(t, tc.wantPeriod, probe.PeriodSeconds)
+			assert.Equal(t, tc.wantInitialDelay, probe.InitialDelaySeconds)
+		})
+	}
+}
+
 // TestBootstrapSidecar covers the sidecar injected while a cluster bootstraps
 // from a Klio backup. It must be the same klio-plugin sidecar used afterwards,
 // so a backup requested during recovery finds the backup capability (#268).

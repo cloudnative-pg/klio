@@ -44,7 +44,7 @@ var instanceCmd = &cobra.Command{
 		defer shutdownOtel()
 
 		archiveConfigFile, _ := cmd.Root().PersistentFlags().GetString("config")
-		pluginPath, _ := cmd.Flags().GetString("plugin-path")
+		pluginPath, _ := cmd.Flags().GetString(pluginPathFlag)
 
 		var configuration config.Data
 		if err := viper.Unmarshal(&configuration); err != nil {
@@ -107,9 +107,9 @@ var instanceCmd = &cobra.Command{
 //nolint:gochecknoinits
 func init() {
 	instanceCmd.Flags().String(
-		"plugin-path",
-		"/plugins",
-		"The directory where the Unix domain socket should be created",
+		pluginPathFlag,
+		defaultPluginPath,
+		pluginPathFlagUsage,
 	)
 	instanceCmd.Flags().String(
 		"cluster-name",

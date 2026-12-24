@@ -49,6 +49,17 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/cnpgi"
 )
 
+// defaultPluginPath is the default directory where the plugin Unix domain
+// socket is created.
+const defaultPluginPath = "/plugins"
+
+// pluginPathFlag is the name of the flag selecting the plugin socket
+// directory.
+const pluginPathFlag = "plugin-path"
+
+// pluginPathFlagUsage is the help text of the plugin path flag.
+const pluginPathFlagUsage = "The directory where the Unix domain socket should be created"
+
 //nolint:cyclop
 func runCNPGI(
 	ctx context.Context,

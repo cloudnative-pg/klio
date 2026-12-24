@@ -21,9 +21,13 @@ package cnpgi
 
 import "github.com/cloudnative-pg/cnpg-i/pkg/identity"
 
+// PluginName is the name of this plugin, which is also the name of its
+// Unix socket in the plugin path.
+const PluginName = "klio.cnpg.io"
+
 // data is the metadata of this plugin.
 var data = identity.GetPluginMetadataResponse{ //nolint:gochecknoglobals
-	Name:          "klio.cnpg.io",
+	Name:          PluginName,
 	Version:       "0.1.2", // x-release-please-version
 	DisplayName:   "Klio",
 	ProjectUrl:    "https://cloudnative-pg.io/klio",

@@ -21,13 +21,21 @@ package cnpgi
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"path"
 
 	"github.com/cloudnative-pg/machinery/pkg/log"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health/grpc_health_v1"
 )
 
-// addHealthCheck adds a health check service to the gRPC server with the tag 'plugin-barman-cloud'.
+// ErrPluginNotServing is returned when the plugin health service does not
+// report SERVING.
+var ErrPluginNotServing = errors.New("the plugin is not serving")
+
+// addHealthCheck adds a health check service to the gRPC server.
 func addHealthCheck(server *grpc.Server) {
 	grpc_health_v1.RegisterHealthServer(server, &healthServer{}) // replaces default registration
 }
@@ -44,4 +52,28 @@ func (h healthServer) Check(
 	contextLogger := log.FromContext(ctx)
 	contextLogger.Trace("serving health check response")
 	return &grpc_health_v1.HealthCheckResponse{Status: grpc_health_v1.HealthCheckResponse_SERVING}, nil
+}
+
+// CheckHealth queries the health service of the plugin listening in
+// pluginPath.
+func CheckHealth(ctx context.Context, pluginPath string) error {
+	conn, err := grpc.NewClient(
+		"unix://"+path.Join(pluginPath, PluginName),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		return fmt.Errorf("while creating the plugin client: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	res, err := grpc_health_v1.NewHealthClient(conn).Check(ctx, &grpc_health_v1.HealthCheckRequest{})
+	if err != nil {
+		return fmt.Errorf("while checking the plugin health: %w", err)
+	}
+
+	if res.GetStatus() != grpc_health_v1.HealthCheckResponse_SERVING {
+		return fmt.Errorf("%w: %s", ErrPluginNotServing, res.GetStatus())
+	}
+
+	return nil
 }

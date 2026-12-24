@@ -22,6 +22,23 @@ Set `spec.image` of each `Server` to the matching Klio image when you upgrade
 the operator. Upgrading the operator also restarts every Klio server once,
 because the probe changes the server `StatefulSet`.
 
+### Upgrade the plugin sidecar image with the operator
+
+The operator now adds a startup probe to the `klio-plugin` sidecar of the
+PostgreSQL instance Pods. The probe runs `klio cnpgi healthcheck`, a command
+that images up to 0.1.2 do not have. The sidecar is a native sidecar, so with
+an older image the probe never succeeds and the PostgreSQL container never
+starts.
+
+By default, the sidecar uses the image configured in the operator, which
+matches its version. If you override the sidecar image in the `containers`
+section of a `PluginConfiguration`, update it to the matching Klio image when
+you upgrade the operator.
+
+The probe handler is always set by Klio. The timing fields you set in the
+`klio-plugin` container `startupProbe` are kept, and the default allows the
+plugin 30 seconds to start.
+
 ## 0.0.21 to 0.1.0
 
 ### Tier 1 now keeps WAL files that have not reached Tier 2
