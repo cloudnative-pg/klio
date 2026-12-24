@@ -1881,7 +1881,7 @@ tasks:
     cmds:
       - kind get kubeconfig --name {{ .KIND_CLUSTER_NAME }} > {{ .KUBECONFIG_PATH }}
       - |
-        dagger shell << "."
+        dagger -c "$(cat << "."
         container | from alpine/k8s:{{ .ALPINE_K8S_VERSION }} | with-mounted-file /kube/.config {{ .KUBECONFIG_PATH }} |
         with-directory /chart operator/dist/chart |
         with-exec -- sh -c "curl https://raw.githubusercontent.com/helm/helm/refs/tags/{{ .HELM_VERSION }}/scripts/get-helm-4 | DESIRED_VERSION={{ .HELM_VERSION }} VERIFY_CHECKSUM=false sh" |
@@ -1894,6 +1894,7 @@ tasks:
         with-exec -- sh -c "helm uninstall --wait --ignore-not-found klio -n cnpg-system || true" |
         with-exec -- sh -c "helm upgrade -i --wait --create-namespace --namespace cnpg-system --set controllerManager.manager.image.repository={{ .OPERATOR_IMAGE_REPOSITORY }} --set-string controllerManager.manager.image.tag={{ .OPERATOR_IMAGE_TAG }} --set controllerManager.manager.env.SIDECAR_IMAGE={{ .OPERAND_IMAGE_REPOSITORY }}:{{ .OPERAND_IMAGE_TAG }} klio /chart"
         .
+        )"
       - rm -f {{ .KUBECONFIG_PATH }}
 
   integration:e2e:
@@ -1917,7 +1918,7 @@ tasks:
     cmds:
       - |
         kind get kubeconfig --name {{ .KIND_CLUSTER_NAME }} > {{ .KUBECONFIG_PATH }}
-        dagger shell << "."
+        dagger -c "$(cat << "."
         container | from golang:{{ .GOLANG_IMAGE_VERSION }} | with-mounted-file /kube/.config {{ .KUBECONFIG_PATH }} |
         with-directory /src/operator operator |
         with-workdir /src/operator/test/e2e |
@@ -1929,6 +1930,7 @@ tasks:
         with-exec -- sh -c 'go test -timeout 20m -v ./...; echo $? > /src/operator/test/e2e/e2e_cluster_logs/.exitcode; exit 0' |
         directory /src/operator/test/e2e/e2e_cluster_logs | export ./e2e_cluster_logs
         .
+        )"
         TEST_EXIT=$(cat ./e2e_cluster_logs/.exitcode 2>/dev/null || echo 1)
         rm -f {{ .KUBECONFIG_PATH }}
         exit $TEST_EXIT
