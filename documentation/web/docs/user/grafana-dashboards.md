@@ -96,6 +96,8 @@ from the alerting guidance in [OpenTelemetry](opentelemetry.md):
   writes. It leaves out the tasks shown in **WAL tasks in the dead-letter
   queue**, so a stalled relay shows as a line that stops going down. See
   [Managing the Work Queue](managing_queue.md).
+  Deleted clusters stay in the per-cluster queue panels at 0. To hide them,
+  deselect them in the *Served cluster* variable.
 
 One more is a statistical caveat rather than an alerting signal:
 
