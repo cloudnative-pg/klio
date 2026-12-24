@@ -28,6 +28,20 @@ WAL files are processed in the order received. Backup tasks for the same
 cluster never overlap. A slow or failing task delays only later tasks of
 the same type for that cluster.
 
+### Capacity and retained consumers
+
+Klio creates a durable consumer for each cluster with work on each task
+stream. There is no server-wide concurrency limit, so total concurrent work
+can grow with the number of clusters.
+
+Durable consumers are not removed when their queues empty or a cluster is
+removed. While the server is running, idle worker subscriptions also stay open
+until shutdown. The consumer count and metric cardinality can therefore grow
+as clusters use and leave the server. Deleted clusters remain in the
+per-cluster Grafana queue panels at zero; see
+[Grafana dashboards](grafana-dashboards.md). Consider cluster churn and peak
+backlog when sizing the Klio server and its Tier 2 destination.
+
 A task is retried automatically after a failure, with the delay growing
 between attempts until they are exhausted:
 
