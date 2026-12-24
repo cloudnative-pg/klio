@@ -41,9 +41,13 @@ spec:
               configuration.
             properties:
               clusterName:
-                description: ClusterName is the name of the PostgreSQL cluster we
-                  are connecting to
+                description: |-
+                  ClusterName is the name of the PostgreSQL cluster we are connecting to.
+                  It follows the rules of the CloudNativePG cluster names: a DNS label of
+                  at most 50 characters.
+                maxLength: 50
                 minLength: 1
+                pattern: ^[a-z]([-a-z0-9]*[a-z0-9])?$
                 type: string
               containers:
                 description: |-

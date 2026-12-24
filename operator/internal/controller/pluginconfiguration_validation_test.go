@@ -21,6 +21,7 @@ package controller
 
 import (
 	"context"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -115,5 +116,40 @@ var _ = Describe("PluginConfiguration retention validation", func() {
 			&kliov1alpha1.RetentionPolicy{Latest: new(int32(1)), RecoveryWindowDays: new(int32(1))}),
 		Entry("a zero window", tier1Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(0))}),
 		Entry("a negative window", tier2Retention, &kliov1alpha1.RetentionPolicy{RecoveryWindowDays: new(int32(-1))}),
+	)
+})
+
+var _ = Describe("PluginConfiguration cluster name validation", func() {
+	ctx := context.Background()
+
+	admitted := func(clusterName string) error {
+		pc := pluginConfigurationWithRetention(tier1Retention, nil)
+		pc.Spec.ClusterName = clusterName
+
+		return k8sClient.Create(ctx, pc, client.DryRunAll)
+	}
+
+	DescribeTable("accepts a valid cluster name",
+		func(clusterName string) {
+			Expect(admitted(clusterName)).To(Succeed())
+		},
+		Entry("a DNS label", "cluster-1"),
+		Entry("a single letter", "a"),
+		Entry("50 characters", strings.Repeat("a", 50)),
+	)
+
+	DescribeTable("rejects an invalid cluster name",
+		func(clusterName string) {
+			err := admitted(clusterName)
+			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected an Invalid error, got %v", err)
+		},
+		Entry("empty", ""),
+		Entry("a dot", "my.cluster"),
+		Entry("a wildcard", "cluster-*"),
+		Entry("uppercase letters", "Cluster"),
+		Entry("an underscore", "my_cluster"),
+		Entry("a leading digit", "1cluster"),
+		Entry("a trailing hyphen", "cluster-"),
+		Entry("51 characters", strings.Repeat("a", 51)),
 	)
 })

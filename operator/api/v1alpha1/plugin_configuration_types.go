@@ -81,9 +81,13 @@ type PluginConfigurationSpec struct {
 	// +kubebuilder:validation:Required
 	TLS PluginTLSConfiguration `json:"tls"`
 
-	// ClusterName is the name of the PostgreSQL cluster we are connecting to
+	// ClusterName is the name of the PostgreSQL cluster we are connecting to.
+	// It follows the rules of the CloudNativePG cluster names: a DNS label of
+	// at most 50 characters.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=50
+	// +kubebuilder:validation:Pattern=`^[a-z]([-a-z0-9]*[a-z0-9])?$`
 	ClusterName string `json:"clusterName"`
 
 	// Pprof enables the pprof endpoint for performance profiling
