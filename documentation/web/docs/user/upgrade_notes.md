@@ -39,6 +39,24 @@ The probe handler is always set by Klio. The timing fields you set in the
 `klio-plugin` container `startupProbe` are kept, and the default allows the
 plugin 30 seconds to start.
 
+### Take a new base backup if you had a switchover
+
+In versions up to 0.1.2, a switchover could leave a WAL file unreadable in
+Klio. New WAL files are no longer affected, but upgrading does not repair the
+damaged ones.
+
+Recovery from a base backup taken before the damaged WAL file cannot go past
+that file:
+
+- Recovery to a later target fails.
+- Recovery to the latest available point stops at the damaged file. The new
+  cluster starts and is reported as healthy, but it does not contain the
+  changes from that file onward.
+
+If a cluster had a switchover, take a new base backup after upgrading both the
+Klio server and the plugin sidecars. Recovery from that backup does not need
+the older WAL files.
+
 ## 0.0.21 to 0.1.0
 
 ### Tier 1 now keeps WAL files that have not reached Tier 2
