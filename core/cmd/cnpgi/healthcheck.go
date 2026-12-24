@@ -34,11 +34,19 @@ var healthcheckCmd = &cobra.Command{
 	Short:  "Checks that the CNPG-I plugin accepts requests",
 	Hidden: true,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		return cnpgi.CheckHealth(cmd.Context(), "/plugins")
+		pluginPath, _ := cmd.Flags().GetString(pluginPathFlag)
+
+		return cnpgi.CheckHealth(cmd.Context(), pluginPath)
 	},
 }
 
 //nolint:gochecknoinits
 func init() {
+	healthcheckCmd.Flags().String(
+		pluginPathFlag,
+		defaultPluginPath,
+		pluginPathFlagUsage,
+	)
+
 	CnpgiCmd.AddCommand(healthcheckCmd)
 }
