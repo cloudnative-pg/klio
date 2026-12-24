@@ -1142,19 +1142,27 @@ func TestSidecarSecurityContext(t *testing.T) {
 }
 
 // TestSidecarStartupProbe asserts that the sidecar always gets the Klio
-// startup probe, even when the PluginConfiguration container sets its own.
+// startup handler, and that the timing fields set by the user are kept.
 func TestSidecarStartupProbe(t *testing.T) {
-	customProbe := &corev1.Probe{
-		Exec: &corev1.ExecAction{Command: []string{"true"}},
-	}
-
 	testCases := []struct {
-		name  string
-		probe *corev1.Probe
-		want  *corev1.Probe
+		name             string
+		probe            *corev1.Probe
+		wantFailures     int32
+		wantPeriod       int32
+		wantInitialDelay int32
 	}{
-		{name: "default", want: sidecarStartupProbe()},
-		{name: "user probe is replaced", probe: customProbe, want: sidecarStartupProbe()},
+		{name: "default", wantFailures: 30, wantPeriod: 1},
+		{
+			name: "user handler is replaced, timing is kept",
+			probe: &corev1.Probe{
+				Exec:                &corev1.ExecAction{Command: []string{"true"}},
+				FailureThreshold:    120,
+				InitialDelaySeconds: 3,
+			},
+			wantFailures:     120,
+			wantPeriod:       1,
+			wantInitialDelay: 3,
+		},
 	}
 
 	for _, tc := range testCases {
@@ -1168,7 +1176,12 @@ func TestSidecarStartupProbe(t *testing.T) {
 			}
 
 			sidecar := buildInstanceSidecarTemplate(testPodName, &cnpgv1.Cluster{}, clusterPC, true)
-			assert.Equal(t, tc.want, sidecar.StartupProbe)
+			probe := sidecar.StartupProbe
+			require.NotNil(t, probe)
+			assert.Equal(t, []string{"/usr/bin/klio", "cnpgi", "healthcheck"}, probe.Exec.Command)
+			assert.Equal(t, tc.wantFailures, probe.FailureThreshold)
+			assert.Equal(t, tc.wantPeriod, probe.PeriodSeconds)
+			assert.Equal(t, tc.wantInitialDelay, probe.InitialDelaySeconds)
 		})
 	}
 }

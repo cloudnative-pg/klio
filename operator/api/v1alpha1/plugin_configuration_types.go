@@ -103,7 +103,7 @@ type PluginConfigurationSpec struct {
 	// Merge behavior:
 	// - Containers are matched by name (klio-plugin)
 	// - User customizations serve as the base
-	// - Klio required values (name, args, startupProbe, CONTAINER_NAME env var) always override user values
+	// - Klio required values (name, args, startupProbe handler, CONTAINER_NAME env var) always override user values
 	// - User-defined environment variables and volume mounts are preserved
 	// - Template defaults are applied only for fields not set by the user or Klio
 	//

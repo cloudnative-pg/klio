@@ -405,7 +405,7 @@ func buildInstanceSidecarTemplate(
 	}
 
 	sidecar.Args = args
-	sidecar.StartupProbe = sidecarStartupProbe()
+	sidecar.StartupProbe = sidecarStartupProbe(sidecar.StartupProbe)
 	sidecar.Env = ensureEnvVar(sidecar.Env, corev1.EnvVar{
 		Name:  "CONTAINER_NAME",
 		Value: KlioPluginContainerName,
@@ -592,15 +592,36 @@ func sidecarImage() string {
 // sidecarStartupProbe returns the startup probe of the Klio plugin sidecar.
 // The sidecar is a native sidecar, so the PostgreSQL container starts only
 // once the plugin accepts requests.
-func sidecarStartupProbe() *corev1.Probe {
-	return &corev1.Probe{
+//
+// The handler is always the Klio health check. The timing fields of the
+// user probe, when set, are kept, so a slow node can get a longer budget.
+func sidecarStartupProbe(user *corev1.Probe) *corev1.Probe {
+	probe := &corev1.Probe{
 		PeriodSeconds:    1,
 		FailureThreshold: 30,
 		TimeoutSeconds:   5,
-		Exec: &corev1.ExecAction{
-			Command: []string{"/usr/bin/klio", "cnpgi", "healthcheck"},
-		},
 	}
+
+	if user != nil {
+		probe.InitialDelaySeconds = user.InitialDelaySeconds
+		probe.TerminationGracePeriodSeconds = user.TerminationGracePeriodSeconds
+
+		if user.PeriodSeconds != 0 {
+			probe.PeriodSeconds = user.PeriodSeconds
+		}
+		if user.TimeoutSeconds != 0 {
+			probe.TimeoutSeconds = user.TimeoutSeconds
+		}
+		if user.FailureThreshold != 0 {
+			probe.FailureThreshold = user.FailureThreshold
+		}
+	}
+
+	probe.Exec = &corev1.ExecAction{
+		Command: []string{"/usr/bin/klio", "cnpgi", "healthcheck"},
+	}
+
+	return probe
 }
 
 // sidecarSecurityContext returns the SecurityContext for the Klio plugin
