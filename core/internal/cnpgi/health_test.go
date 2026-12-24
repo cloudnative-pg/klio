@@ -21,30 +21,62 @@ package cnpgi
 
 import (
 	"net"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	"google.golang.org/grpc/health/grpc_health_v1"
 )
 
-func TestCheckHealth(t *testing.T) {
-	pluginPath := t.TempDir()
+// shortTempDir returns a temporary directory with a short path, because the
+// path of a Unix socket is limited to about a hundred characters.
+func shortTempDir(t *testing.T) string {
+	t.Helper()
 
+	//nolint:usetesting // t.TempDir embeds the test name, exceeding the socket path limit.
+	dir, err := os.MkdirTemp("", "klio")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	return dir
+}
+
+// serveHealth starts a gRPC server that listens on the plugin socket in
+// pluginPath and serves the given health service.
+func serveHealth(t *testing.T, pluginPath string, health grpc_health_v1.HealthServer) {
+	t.Helper()
+
+	var lc net.ListenConfig
+	listener, err := lc.Listen(t.Context(), "unix", filepath.Join(pluginPath, PluginName))
+	require.NoError(t, err)
+
+	server := grpc.NewServer()
+	grpc_health_v1.RegisterHealthServer(server, health)
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(server.Stop)
+}
+
+func TestCheckHealth(t *testing.T) {
 	t.Run("no plugin listening", func(t *testing.T) {
-		require.Error(t, CheckHealth(t.Context(), pluginPath))
+		require.Error(t, CheckHealth(t.Context(), t.TempDir()))
 	})
 
 	t.Run("plugin serving", func(t *testing.T) {
-		var lc net.ListenConfig
-		listener, err := lc.Listen(t.Context(), "unix", filepath.Join(pluginPath, PluginName))
-		require.NoError(t, err)
-
-		server := grpc.NewServer()
-		addHealthCheck(server)
-		go func() { _ = server.Serve(listener) }()
-		t.Cleanup(server.Stop)
+		pluginPath := shortTempDir(t)
+		serveHealth(t, pluginPath, &healthServer{})
 
 		require.NoError(t, CheckHealth(t.Context(), pluginPath))
+	})
+
+	t.Run("plugin not serving", func(t *testing.T) {
+		pluginPath := shortTempDir(t)
+		notServing := health.NewServer()
+		notServing.SetServingStatus("", grpc_health_v1.HealthCheckResponse_NOT_SERVING)
+		serveHealth(t, pluginPath, notServing)
+
+		require.ErrorIs(t, CheckHealth(t.Context(), pluginPath), ErrPluginNotServing)
 	})
 }
