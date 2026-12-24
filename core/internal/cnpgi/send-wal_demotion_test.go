@@ -99,3 +99,21 @@ func TestReconcileRecordsStopAfterExit(t *testing.T) {
 	require.Eventually(t, exitedAfterRuns(2), 5*time.Second, 10*time.Millisecond)
 	assert.Zero(t, sendWAL.StopRequestTime, "the supervisor would not restart send-wal on a primary")
 }
+
+// TestReconcileRecordsStopWhenClusterNotFound checks that a deleted cluster
+// prevents the automatic restart of a send-wal process that is not running.
+func TestReconcileRecordsStopWhenClusterNotFound(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, cnpgv1.AddToScheme(scheme))
+
+	sendWAL := supervisor.NewService(&supervisor.Definition{Exec: "false", AutoRestart: true})
+	r := &SendWalClusterReconciler{
+		Client:     fake.NewClientBuilder().WithScheme(scheme).Build(),
+		PodName:    "cluster-example-1",
+		supervisor: sendWAL,
+	}
+
+	_, err := r.Reconcile(t.Context(), reconcile.Request{Namespace: "default", Name: "cluster-example"})
+	require.NoError(t, err)
+	assert.NotZero(t, sendWAL.StopRequestTime, "the supervisor would restart send-wal without a cluster")
+}
