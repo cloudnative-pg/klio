@@ -14,7 +14,7 @@ klio get-wal [wal-name] [target-file] [flags]
 
 ```
   -h, --help[=true|false]      help for get-wal
-      --partial[=true|false]   Use a partial WAL file if a the completed WAL file is not present. Defaults to false
+      --partial[=true|false]   Use a partial WAL file if the completed WAL file is not present, unless the copy next to the target file already reaches the same or a later LSN. Defaults to false
       --tier string            The tier where we should look for WAL. Accepted values: 'tier1' and 'tier2' (default "tier1")
 ```
 

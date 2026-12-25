@@ -33,6 +33,7 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient/grpcclient"
 	"github.com/cloudnative-pg/klio/core/internal/opentelemetry"
+	"github.com/cloudnative-pg/klio/core/internal/wal"
 	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
@@ -111,7 +112,7 @@ var getWalCmd = &cobra.Command{
 
 		// Try to download the requested WAL file. If we did it, everything
 		// is fine.
-		err = client.GetWALStreaming(cmd.Context(), walName, output)
+		_, err = client.GetWALStreaming(cmd.Context(), walName, output)
 		switch {
 		case errors.Is(err, klioclient.ErrMissingWALFile):
 			if path.Ext(walName) != "" || !downloadPartial {
@@ -128,22 +129,34 @@ var getWalCmd = &cobra.Command{
 		}
 
 		// Let's try downloading the partial file
-		walName += ".partial"
-		err = client.GetWALStreaming(cmd.Context(), walName, output)
+		partialName := wal.WithPartialSuffix(walName)
+		received, err := client.GetWALStreaming(cmd.Context(), partialName, output)
 
 		var incompleteError klioclient.IncompleteTransmissionError
 		switch {
 		case errors.As(err, &incompleteError):
-			contextLogger.Error(err, "Incomplete partial WAL file, exiting with error code 1", "wal_name", walName)
+			contextLogger.Error(err, "Incomplete partial WAL file, exiting with error code 1", "wal_name", partialName)
 			return err
 
 		case errors.Is(err, klioclient.ErrMissingWALFile):
-			contextLogger.Debug("Missing partial WAL file, exiting with error code 4", "wal_name", walName)
+			contextLogger.Debug("Missing partial WAL file, exiting with error code 4", "wal_name", partialName)
 			opentelemetry.ShutdownLogs(cmd.Context())
 			os.Exit(4)
 
 		case err != nil:
 			return fmt.Errorf("unknown error: %w", err)
+		}
+
+		kept, err := wal.KeepPartialIfAhead(targetFileName, int64(received), walName)
+		if err != nil {
+			return err
+		}
+
+		if !kept {
+			contextLogger.Info("Partial WAL file is not ahead of the local copy, exiting with error code 4",
+				"wal_name", partialName)
+			opentelemetry.ShutdownLogs(cmd.Context())
+			os.Exit(4)
 		}
 
 		return nil
@@ -157,7 +170,8 @@ func init() {
 	getWalCmd.Flags().Bool(
 		"partial",
 		false,
-		"Use a partial WAL file if a the completed WAL file is not present. Defaults to false",
+		"Use a partial WAL file if the completed WAL file is not present, unless the copy "+
+			"next to the target file already reaches the same or a later LSN. Defaults to false",
 	)
 
 	getWalCmd.Flags().String(
