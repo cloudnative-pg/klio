@@ -25,7 +25,7 @@ func seedFailedWAL(t *testing.T, js jetstream.JetStream, clusterName, walName st
 	ack, err := js.PublishMsg(t.Context(), &nats.Msg{Subject: walSubject(clusterName), Data: data})
 	require.NoError(t, err)
 
-	seedDLQAdvisory(t, js, klioWalStreamName, klioWalConsumerName, ack.Sequence)
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName(clusterName), ack.Sequence)
 }
 
 // retriedWALs returns the set of WAL tasks re-enqueued onto the WAL work-queue

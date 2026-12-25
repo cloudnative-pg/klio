@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -127,7 +128,7 @@ func TestPurgeWALDLQEntriesRemovesEntryAndReleasesOriginal(t *testing.T) {
 	// The original failed WAL message stays in the work queue after exhausting
 	// its delivery budget; its DLQ advisory points at that sequence.
 	poisonSeq := publishWALMessage(t, js, "purge-cluster", false)
-	seedDLQAdvisory(t, js, klioWalStreamName, klioWalConsumerName, poisonSeq)
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("purge-cluster"), poisonSeq)
 	require.Equal(t, uint64(1), dlqMsgCount(t, streamHandle(ctx, t, conn.conn, klioDLQWalStreamName)))
 	require.Equal(t, uint64(1), dlqMsgCount(t, streamHandle(ctx, t, conn.conn, klioWalStreamName)))
 
@@ -157,13 +158,13 @@ func TestPurgeWALDLQEntriesLeavesOtherWALsUntouched(t *testing.T) {
 	// Two failed WALs for the same cluster: only the one matching the requested
 	// WAL name must be purged.
 	targetSeq := publishWALMessage(t, js, "multi-cluster", false)
-	seedDLQAdvisory(t, js, klioWalStreamName, klioWalConsumerName, targetSeq)
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("multi-cluster"), targetSeq)
 
 	otherData, err := json.Marshal(WALTask{ClusterName: "multi-cluster", WALName: "000000010000000000000002"})
 	require.NoError(t, err)
 	otherAck, err := js.PublishMsg(ctx, &nats.Msg{Subject: walSubject("multi-cluster"), Data: otherData})
 	require.NoError(t, err)
-	seedDLQAdvisory(t, js, klioWalStreamName, klioWalConsumerName, otherAck.Sequence)
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("multi-cluster"), otherAck.Sequence)
 
 	require.Equal(t, uint64(2), dlqMsgCount(t, streamHandle(ctx, t, conn.conn, klioDLQWalStreamName)))
 
@@ -245,13 +246,11 @@ func TestWALConsumerPurgesDLQOnRetrySuccess(t *testing.T) {
 	// message is acked, so its original is still present and is released
 	// together with the advisory.
 	retrySeq := publishWALMessage(t, js, "retry-cluster", true)
-	seedDLQAdvisory(t, js, klioWalStreamName, klioWalConsumerName, retrySeq)
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("retry-cluster"), retrySeq)
 	require.Equal(t, uint64(1), dlqMsgCount(t, streamHandle(ctx, t, conn.conn, klioDLQWalStreamName)))
 
 	handler := func(_ context.Context, _ *WALTask) error { return nil }
-	go func() {
-		_ = conn.ConsumeWALReceivedMessages(ctx, handler)
-	}()
+	startWALConsumer(t, conn, handler)
 
 	require.Eventually(t, func() bool {
 		info, infoErr := streamHandle(ctx, t, conn.conn, klioDLQWalStreamName).Info(ctx)
@@ -278,9 +277,7 @@ func TestWALConsumerKeepsOneDLQEntryForFailedRetry(t *testing.T) {
 	handler := func(_ context.Context, _ *WALTask) error {
 		return fmt.Errorf("%w: file is gone", ErrPermanent)
 	}
-	go func() {
-		_ = conn.ConsumeWALReceivedMessages(ctx, handler)
-	}()
+	startWALConsumer(t, conn, handler)
 
 	failedOnce := func() []FailedTask[WALTask] {
 		var failed []FailedTask[WALTask]
@@ -332,9 +329,7 @@ func TestWALConsumerDeadLettersPermanentFailureAtOnce(t *testing.T) {
 	handler := func(_ context.Context, _ *WALTask) error {
 		return fmt.Errorf("%w: file is gone", ErrPermanent)
 	}
-	go func() {
-		_ = conn.ConsumeWALReceivedMessages(ctx, handler)
-	}()
+	startWALConsumer(t, conn, handler)
 
 	publishWALMessage(t, js, "gone-cluster", false)
 
@@ -368,9 +363,7 @@ func TestOldestPendingWALKeepsDeadLetteredWAL(t *testing.T) {
 	handler := func(_ context.Context, _ *WALTask) error {
 		return fmt.Errorf("%w: file is gone", ErrPermanent)
 	}
-	go func() {
-		_ = conn.ConsumeWALReceivedMessages(ctx, handler)
-	}()
+	startWALConsumer(t, conn, handler)
 
 	publishWALMessage(t, js, "gone-cluster", false)
 	require.Eventually(t, func() bool {
@@ -406,12 +399,10 @@ func TestWALConsumerSkipsDLQWithoutRetryMarker(t *testing.T) {
 	require.NoError(t, err)
 
 	poisonSeq := publishWALMessage(t, js, "normal-cluster", false)
-	seedDLQAdvisory(t, js, klioWalStreamName, klioWalConsumerName, poisonSeq)
+	seedDLQAdvisory(t, js, klioWalStreamName, walConsumerName("normal-cluster"), poisonSeq)
 
 	handler := func(_ context.Context, _ *WALTask) error { return nil }
-	go func() {
-		_ = conn.ConsumeWALReceivedMessages(ctx, handler)
-	}()
+	startWALConsumer(t, conn, handler)
 
 	// Wait until the non-retry message has been fully handled and acked (its
 	// work-queue entry drains), which guarantees the post-success path ran.
@@ -446,13 +437,57 @@ func TestBackupConsumerPurgesDLQOnSuccess(t *testing.T) {
 	require.Equal(t, uint64(1), dlqMsgCount(t, streamHandle(ctx, t, conn.conn, klioDLQBackupStreamName)))
 
 	handler := func(_ context.Context, _ *BackupTask) error { return nil }
-	go func() {
-		_ = conn.ConsumeBackupReceivedMessages(ctx, handler)
-	}()
+	startBackupConsumer(t, conn, handler)
 
 	require.Eventually(t, func() bool {
 		info, infoErr := streamHandle(ctx, t, conn.conn, klioDLQBackupStreamName).Info(ctx)
 		return infoErr == nil && info.State.Msgs == 0
 	}, 5*time.Second, 50*time.Millisecond,
 		"a successful backup must purge the cluster's dead-letter queue entries")
+}
+
+// TestConcurrentWALRetriesPurgeEveryDLQEntry checks that the retried WAL
+// tasks of several clusters, succeeding together, purge every dead-letter
+// queue entry and release every original message.
+func TestConcurrentWALRetriesPurgeEveryDLQEntry(t *testing.T) {
+	const clusters, walsPerCluster = 5, 2
+
+	conn, _ := newDLQTestConn(t)
+	fastConsumers(conn, 1)
+	ctx := t.Context()
+
+	var fail atomic.Bool
+	fail.Store(true)
+	startWALConsumer(t, conn, func(context.Context, *WALTask) error {
+		if fail.Load() {
+			return errTestRelay
+		}
+
+		return nil
+	})
+
+	for c := range clusters {
+		for w := range walsPerCluster {
+			publishWAL(t, conn, fmt.Sprintf("cluster-%d", c), fmt.Sprintf("00000001000000000000000%d", w+1))
+		}
+	}
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		failed, err := conn.ListFailedWALTasks(ctx)
+		assert.NoError(c, err)
+		assert.Len(c, failed, clusters*walsPerCluster)
+	}, 10*time.Second, 50*time.Millisecond)
+
+	fail.Store(false)
+	require.NoError(t, conn.RetryFailedWALTasks(ctx))
+
+	walStream := streamHandle(ctx, t, conn.conn, klioWalStreamName)
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		info, err := walStream.Info(ctx)
+		if assert.NoError(c, err) {
+			assert.Zero(c, info.State.Msgs, "the WAL stream must release every original message")
+		}
+		failed, err := conn.ListFailedWALTasks(ctx)
+		assert.NoError(c, err)
+		assert.Empty(c, failed, "a succeeded retry must not stay in the dead-letter queue")
+	}, 10*time.Second, 50*time.Millisecond)
 }

@@ -23,9 +23,13 @@ one per job type:
   the backup requested Tier 2 relay, migrates the cluster's backups to
   Tier 2 and verifies them there.
 
-Each stream is consumed one task at a time: a task is retried automatically
-after a failure, with the delay growing between attempts until they are
-exhausted:
+Each cluster can run one WAL task and one backup task at the same time.
+WAL files are processed in the order received. Backup tasks for the same
+cluster never overlap. A slow or failing task delays only later tasks of
+the same type for that cluster.
+
+A task is retried automatically after a failure, with the delay growing
+between attempts until they are exhausted:
 
 | Task type | Attempts before dead-letter | Retry delays |
 |-----------|-----------------------------|--------------|
@@ -54,22 +58,31 @@ on the Klio server:
 kubectl exec -it klio-server-klio-0 -- klio admin queue status
 ```
 
-You can also watch queue activity through the server metrics — WAL archiving
-durations, backup relays and verifications are exposed there; see
-[the metrics reference](opentelemetry.md).
+Use the [Grafana dashboard](grafana-dashboards.md) or the
+[queue metrics](opentelemetry.md#queue-metrics-server) to identify the
+affected cluster:
 
-To alert on failed tasks without polling `list-failed`, watch the size of
-the dead-letter queue (see below): `klio.server.queue.messages` above zero
-on the `klio-dlq-wal-stream` or `klio-dlq-backup-stream` stream. The
-`klio.server.queue.dlq.captured` counter tells, per cluster, how many tasks
-entered it. A counter series only appears with its first event, so an alert
-based on its increase misses that event.
+| Grafana panel | What to check |
+|---|---|
+| WAL tasks in the queue | If the backlog grows, check Tier 2 availability. |
+| Backup tasks in the queue | A healthy relay can take hours. |
+| WAL tasks in the dead-letter queue | Check for missing WAL files in Tier 2. |
+| Backup tasks in the dead-letter queue | Check verification and relay logs. |
+
+The `klio.server.queue.cluster.messages` gauge counts the messages of each
+cluster in each stream. A dead-lettered task stays in its work stream until
+it is retried or discarded, so the work stream count includes it; the
+dashboard subtracts the dead-letter count to show only the pending tasks.
+To alert on failures, watch that gauge for a value above zero on either
+`klio-dlq-wal-stream` or `klio-dlq-backup-stream`. Confirm outstanding
+failures with `list-failed`, which also clears stale entries.
 
 ## Failed Tasks and the Dead-Letter Queue
 
 A queued task that exhausts its attempts (retry schedule above) is moved to
-a dead-letter queue: the queue stops delivering it, and nothing retries it
-automatically again — an operator must retry or discard it. List failed
+a dead-letter queue: the queue stops delivering it, and an operator must
+retry or discard it, except for the one-time replay described in the
+[upgrade notes](upgrade_notes.md#per-cluster-queue-processing). List failed
 tasks with `klio admin queue wal list-failed` and
 `klio admin queue backup list-failed`.
 

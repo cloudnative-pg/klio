@@ -58,9 +58,7 @@ func startNATSServer(t *testing.T) (*server.Server, string) {
 	return ns, ns.ClientURL()
 }
 
-// streamHandle returns a jetstream.Stream for the named stream. Conn no longer
-// caches stream handles, so tests that inspect stream state directly fetch a
-// handle by name.
+// streamHandle returns a jetstream.Stream for the named stream.
 //
 //nolint:ireturn // mirrors the third-party jetstream.Stream interface by design
 func streamHandle(ctx context.Context, t *testing.T, nc *nats.Conn, name string) jetstream.Stream {
@@ -328,36 +326,31 @@ func TestNewDeletesObsoleteLatestUploadedStream(t *testing.T) {
 // production WAL and backup consumers so that accidental regressions
 // (e.g. dropping MaxDeliver or BackOff) are caught.
 func TestConsumerRetryConfig(t *testing.T) {
-	ns, url := startNATSServer(t)
-	defer ns.Shutdown()
-
-	nc, err := nats.Connect(url)
-	require.NoError(t, err)
-	defer nc.Close()
-
-	ctx := context.Background()
-	conn, err := New(ctx, nc)
-	require.NoError(t, err)
-
-	walInfo, err := conn.walConsumer.Info(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, 10, walInfo.Config.MaxDeliver, "WAL consumer must bound retries")
+	walQueue := newWALQueue()
+	walConfig := walQueue.consumerConfig("cluster-a")
+	assert.Equal(t, "klio-wal-consumer-cluster-a", walConfig.Durable)
+	assert.Equal(t, "klio.wal.cluster-a", walConfig.FilterSubject)
+	assert.Equal(t, 1, walConfig.MaxAckPending, "WAL consumer must relay a cluster's WALs in order")
+	assert.Equal(t, 10, walConfig.MaxDeliver, "WAL consumer must bound retries")
 	assert.Equal(t, []time.Duration{
 		30 * time.Second,
 		1 * time.Minute,
 		2 * time.Minute,
 		5 * time.Minute,
-	}, walInfo.Config.BackOff)
+	}, walConfig.BackOff)
 
-	backupInfo, err := conn.backupConsumer.Info(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, 5, backupInfo.Config.MaxDeliver, "backup consumer must bound retries")
+	backupQueue := newBackupQueue()
+	backupConfig := backupQueue.consumerConfig("cluster-a")
+	assert.Equal(t, "klio-backup-consumer-cluster-a", backupConfig.Durable)
+	assert.Equal(t, "klio.backup.cluster-a", backupConfig.FilterSubject)
+	assert.Equal(t, 1, backupConfig.MaxAckPending, "backup consumer must process a cluster's tasks one at a time")
+	assert.Equal(t, 5, backupConfig.MaxDeliver, "backup consumer must bound retries")
 	assert.Equal(t, []time.Duration{
 		5 * time.Minute,
 		10 * time.Minute,
 		30 * time.Minute,
 		1 * time.Hour,
-	}, backupInfo.Config.BackOff)
+	}, backupConfig.BackOff)
 }
 
 // newTestConsumer creates a dedicated work-queue stream and a durable consumer
@@ -662,20 +655,18 @@ func TestDLQStreamsConfig(t *testing.T) {
 	assert.Equal(t, jetstream.LimitsPolicy, walInfo.Config.Retention,
 		"DLQ must retain advisories, not consume them like a work queue")
 	assert.Equal(t, []string{
-		server.JSAdvisoryConsumerMaxDeliveryExceedPre + "." +
-			klioWalStreamName + "." + klioWalConsumerName,
+		server.JSAdvisoryConsumerMaxDeliveryExceedPre + "." + klioWalStreamName + ".*",
 	}, walInfo.Config.Subjects,
-		"WAL DLQ must subscribe to the WAL consumer's MAX_DELIVERIES advisory")
+		"WAL DLQ must subscribe to the MAX_DELIVERIES advisory of every per-cluster WAL consumer")
 
 	backupInfo, err := streamHandle(ctx, t, conn.conn, klioDLQBackupStreamName).Info(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, klioDLQBackupStreamName, backupInfo.Config.Name)
 	assert.Equal(t, jetstream.LimitsPolicy, backupInfo.Config.Retention)
 	assert.Equal(t, []string{
-		server.JSAdvisoryConsumerMaxDeliveryExceedPre + "." +
-			klioBackupStreamName + "." + klioBackupConsumerName,
+		server.JSAdvisoryConsumerMaxDeliveryExceedPre + "." + klioBackupStreamName + ".*",
 	}, backupInfo.Config.Subjects,
-		"backup DLQ must subscribe to the backup consumer's MAX_DELIVERIES advisory")
+		"backup DLQ must subscribe to the MAX_DELIVERIES advisory of every per-cluster backup consumer")
 }
 
 // TestDLQCapturesMaxDeliveryAdvisory exercises the end-to-end capture path: a
@@ -752,4 +743,96 @@ func TestDLQCapturesMaxDeliveryAdvisory(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, string(payload), string(original.Data),
 		"DLQ advisory StreamSeq must resolve to the retained original payload")
+}
+
+func useLegacyDLQ(t *testing.T, js jetstream.JetStream, cq clusterQueue) {
+	t.Helper()
+	cfg := cq.dlq.CachedInfo().Config
+	cfg.Subjects = []string{cq.advisoryPrefix() + cq.consumerPrefix}
+	_, err := js.UpdateStream(t.Context(), cfg)
+	require.NoError(t, err)
+}
+
+func TestUpgradeFromSingleWALConsumer(t *testing.T) {
+	conn, js := newDLQTestConn(t)
+	ctx := t.Context()
+	useLegacyDLQ(t, js, conn.walQueue)
+
+	// Earlier versions: one consumer, without a subject filter, for the WAL
+	// tasks of every cluster. newDLQTestConn did not create it, so it is
+	// created here with the old name and a short retry schedule.
+	legacy, err := js.CreateOrUpdateConsumer(ctx, klioWalStreamName, jetstream.ConsumerConfig{
+		Durable:       klioWalConsumerName,
+		AckPolicy:     jetstream.AckExplicitPolicy,
+		MaxAckPending: 1,
+		MaxDeliver:    2,
+		AckWait:       200 * time.Millisecond,
+	})
+	require.NoError(t, err)
+
+	const failing, later = "000000010000000000000001", "000000010000000000000002"
+	// A previous manual retry still carries the retry marker. Its first
+	// failed replay must not purge the message being processed.
+	publishWALMessage(t, js, "cluster-a", true)
+
+	// Let the old consumer fail the task until it is dead-lettered, then stop
+	// it, as a server shutting down for the upgrade does. The task stays in
+	// the WAL stream: dead-lettering only adds an entry to the DLQ stream.
+	legacyCtx, stopLegacy := context.WithCancel(ctx)
+	legacyDone := make(chan struct{})
+	go func() {
+		defer close(legacyDone)
+		_ = internalConsumeMessages(legacyCtx, func(context.Context, *WALTask, nats.Header, uint64) error {
+			return errTestRelay
+		}, legacy, klioDLQWalStreamName)
+	}()
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		failed, err := conn.ListFailedWALTasks(ctx)
+		assert.NoError(c, err)
+		assert.Len(c, failed, 1)
+	}, 5*time.Second, 50*time.Millisecond)
+	stopLegacy()
+	<-legacyDone
+	old, err := conn.ListFailedWALTasks(ctx)
+	require.NoError(t, err)
+	require.Len(t, old, 1)
+
+	// A WAL received after the failing one, still waiting in the stream.
+	publishWAL(t, conn, "cluster-a", later)
+
+	// Start the new version. New must delete the old consumer: the stream is
+	// a work queue, which refuses a per-cluster consumer whose filter overlaps
+	// the unfiltered one, so nothing below would be delivered otherwise.
+	upgraded, err := New(ctx, conn.conn)
+	require.NoError(t, err)
+	require.Zero(t, dlqMsgCount(t, upgraded.walQueue.dlq))
+	fastConsumers(upgraded, 2)
+
+	// The failing WAL keeps failing after the upgrade, the later one works.
+	var handled handledWALs
+	startWALConsumer(t, upgraded, func(_ context.Context, task *WALTask) error {
+		handled.add(task)
+		if task.WALName == failing {
+			return errTestRelay
+		}
+
+		return nil
+	})
+
+	// The new consumer has no memory of the old one's deliveries, so the
+	// dead-lettered task is delivered again, twice (MaxDeliver), and only
+	// then the later WAL: the order of the cluster's WALs is kept.
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		assert.Equal(c, []string{failing, failing, later}, handled.of("cluster-a"))
+	}, 5*time.Second, 50*time.Millisecond)
+
+	// Another restart must preserve the new advisory.
+	restarted, err := New(ctx, conn.conn)
+	require.NoError(t, err)
+	failed, err := restarted.ListFailedWALTasks(ctx)
+	require.NoError(t, err)
+	require.Len(t, failed, 1)
+	assert.Equal(t, failing, failed[0].Task.WALName)
+
+	assert.Greater(t, failed[0].Sequence, old[0].Sequence)
 }

@@ -53,19 +53,21 @@ The **Clusters** section is split into rows:
 The **Servers** section is split into rows:
 
 - **Health** — the uptime of each Klio server, its embedded NATS
-  JetStream queue, the entries currently waiting in its dead-letter queue
-  and the total of tasks moved to it per cluster (see
-  [Managing the Work Queue](managing_queue.md)).
+  JetStream queue and the entries currently waiting in its dead-letter
+  queue (see [Managing the Work Queue](managing_queue.md)).
 - **Retained backups** — the retention window of the physical PostgreSQL
   backups the Klio server keeps for each cluster: counts by tier and server,
   latest/oldest backup age, start/end LSN and PostgreSQL timeline, the
   oldest restorable point and the incomplete backups by status.
 - **Backup maintenance** — tier-2 relay, backup verification and
-  maintenance run totals per cluster.
+  maintenance run totals per cluster, the backup tasks each cluster has in
+  the queue and the ones in the dead-letter queue.
 - **WAL** — the WAL the selected servers write for the clusters they back
   up, per tier: time since the last WAL written, WAL bytes and files
   written, the **Tier-2 archival lag (bytes)** (how much WAL is on Klio's
   local disk, tier 1, but not yet copied to remote storage, tier 2), the
+  WAL tasks in the queue and in the dead-letter queue, failed relay
+  attempts, the
   PostgreSQL timeline and latest written LSN, and the p50/p90/p99 tier-2
   upload duration. Then the p50/p90/p99 WAL block and get
   duration by path, stage and tier. Every percentile panel comes as both a
@@ -89,6 +91,13 @@ from the alerting guidance in [OpenTelemetry](opentelemetry.md):
   tier 1 (local disk) and tier 2 (remote storage). Read together with the
   staleness panel, it tells a slow pipeline (timestamps advancing, gap
   growing) apart from a stalled one (timestamps and LSN both frozen).
+- **WAL tasks in the queue** counts tasks, not bytes. Unlike archival
+  lag, it is available after a restart without waiting for new WAL
+  writes. It leaves out the tasks shown in **WAL tasks in the dead-letter
+  queue**, so a stalled relay shows as a line that stops going down. See
+  [Managing the Work Queue](managing_queue.md).
+  Deleted clusters stay in the per-cluster queue panels at 0. To hide them,
+  deselect them in the *Served cluster* variable.
 
 One more is a statistical caveat rather than an alerting signal:
 

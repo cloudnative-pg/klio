@@ -22,6 +22,9 @@ package kopia
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -132,5 +135,65 @@ func TestClassifyVerifyError(t *testing.T) {
 
 		var backupErr *BackupVerificationError
 		require.ErrorAs(t, err, &backupErr)
+	})
+}
+
+// newVerifyConnection returns a connection whose Kopia binary is a script that
+// lists the given snapshots and records the arguments of each verification, and
+// a function returning the recorded verifications.
+func newVerifyConnection(t *testing.T, snapshots string) (*Connection, func() []string) {
+	t.Helper()
+
+	dir := t.TempDir()
+	list := filepath.Join(dir, "list.json")
+	calls := filepath.Join(dir, "calls")
+	binary := filepath.Join(dir, "kopia")
+	script := "#!/bin/sh\n" +
+		"case \"$2\" in\n" +
+		"list) cat '" + list + "' ;;\n" +
+		"verify) echo \"$*\" >> '" + calls + "'; echo '{\"errorCount\":0}' ;;\n" +
+		"*) exit 1 ;;\n" +
+		"esac\n"
+	require.NoError(t, os.WriteFile(list, []byte(snapshots), 0o600))
+	require.NoError(t, os.WriteFile(binary, []byte(script), 0o700)) //nolint:gosec // the script must be executable
+
+	conn := &Connection{kopia: &kopiaClient.Client{KopiaBinary: binary, ConfigFile: "config"}}
+
+	return conn, func() []string {
+		content, err := os.ReadFile(calls) //nolint:gosec // path built by the test
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		require.NoError(t, err)
+
+		return strings.Split(strings.TrimSpace(string(content)), "\n")
+	}
+}
+
+// TestVerifyAllBackupsOnlyReadsItsCluster checks that verifying all the backups
+// of a cluster does not read the snapshots of the others.
+func TestVerifyAllBackupsOnlyReadsItsCluster(t *testing.T) {
+	const snapshots = `[
+		{"id": "1", "source": {"host": "cluster-a"}, "rootEntry": {"obj": "kaaa"}},
+		{"id": "2", "source": {"host": "cluster-b"}, "rootEntry": {"obj": "kbbb"}},
+		{"id": "3", "source": {"host": "cluster-a"}, "rootEntry": {"obj": "kccc"}},
+		{"id": "4", "source": {"host": "cluster-a"}}
+	]`
+
+	t.Run("passes the root object IDs of the cluster", func(t *testing.T) {
+		conn, verifications := newVerifyConnection(t, snapshots)
+		require.NoError(t, conn.VerifyBackups(t.Context(), VerifyOpts{Hostname: "cluster-a", All: true}))
+
+		calls := verifications()
+		require.Len(t, calls, 1)
+		assert.Contains(t, calls[0], "--file-id=kaaa --file-id=kccc")
+		assert.NotContains(t, calls[0], "kbbb")
+	})
+
+	// Without IDs Kopia would verify the whole repository.
+	t.Run("runs no verification without backups", func(t *testing.T) {
+		conn, verifications := newVerifyConnection(t, snapshots)
+		require.NoError(t, conn.VerifyBackups(t.Context(), VerifyOpts{Hostname: "cluster-c", All: true}))
+		assert.Empty(t, verifications())
 	})
 }
