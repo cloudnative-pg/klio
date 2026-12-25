@@ -130,10 +130,8 @@ func (r *SendWalClusterReconciler) Reconcile(
 	cluster := cnpgv1.Cluster{}
 	if err := r.Get(ctx, req.NamespacedName, &cluster); err != nil {
 		if apierrors.IsNotFound(err) {
-			if sendWALRunning {
-				contextLogger.Info("cluster not found and send-wal is running, stopping send-wal")
-				_ = r.supervisor.EnsureProcessStopped(ctx, errors.New("cluster not found"))
-			}
+			contextLogger.Info("cluster not found, stopping send-wal")
+			_ = r.supervisor.EnsureProcessStopped(ctx, errors.New("cluster not found"))
 
 			return ctrl.Result{}, nil
 		}
@@ -171,7 +169,8 @@ func (r *SendWalClusterReconciler) reconcileSendWAL(ctx context.Context, isPrima
 	case isPrimary && !running:
 		return r.supervisor.EnsureProcessStarted(ctx)
 
-	case !isPrimary && running:
+	case !isPrimary:
+		// Also when send-wal is not running, to prevent its automatic restart
 		return r.supervisor.EnsureProcessStopped(ctx, ErrInstanceIsReplica)
 	}
 

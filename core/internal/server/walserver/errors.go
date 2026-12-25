@@ -27,6 +27,10 @@ var (
 	errEmptyWALName     = errors.New("empty WAL name")
 	errEmptySegmentSize = errors.New("empty segment size")
 
+	// errUploadInProgress is returned when another client is already writing
+	// the same WAL file.
+	errUploadInProgress = errors.New("another client is already writing this WAL file")
+
 	// errNotWALSegment is returned when a file is not a real WAL segment
 	// (e.g. .history, .backup or .partial) and therefore must not drive the
 	// latest_written_* metrics.
