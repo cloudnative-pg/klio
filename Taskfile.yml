@@ -2203,7 +2203,7 @@ tasks:
     run: once
     vars:
       # renovate: datasource=docker depName=renovate/renovate versioning=docker
-      RENOVATE_IMAGE_VERSION: 45.52.0@sha256:3d0dc5c3bd2a87dec65df7c7077b3f11d4218454db54036dedbbb47f5ec552d9
+      RENOVATE_IMAGE_VERSION: 45.54.6@sha256:44438e260bfb273a4cadea167296ab6fb58c0ce9803c11bd908332c1791a3edd
     cmds:
       - >
         dagger core container from --address renovate/renovate:{{ .RENOVATE_IMAGE_VERSION }}
