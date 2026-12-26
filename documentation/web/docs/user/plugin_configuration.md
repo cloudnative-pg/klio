@@ -492,6 +492,10 @@ spec:
   clusterName: my-custom-cluster-name
 ```
 
+As for a CloudNativePG `Cluster`, the value must be a valid DNS label of at
+most 50 characters: lowercase letters, digits and `-`, starting with a letter
+and not ending with `-`.
+
 :::warning Uniqueness across namespaces
 `clusterName` is the sole identity key for a cluster's WAL/backup stream
 on the Klio server it is registered with. It must be unique among all
