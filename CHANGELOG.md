@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.2.0](https://github.com/cloudnative-pg/klio/compare/v0.1.2...v0.2.0) (2026-12-26)
+
+
+### Features
+
+* **operator:** Add a startup probe to the plugin sidecar ([#896](https://github.com/cloudnative-pg/klio/issues/896)) ([@gabriele-wolfox](https://github.com/gabriele-wolfox)) ([2ac96a1](https://github.com/cloudnative-pg/klio/commit/2ac96a114aee175e795d35655a5ebc647ce55d0a)), refs [#893](https://github.com/cloudnative-pg/klio/issues/893)
+* **retention:** Push the retention policy when the configuration changes ([#873](https://github.com/cloudnative-pg/klio/issues/873)) ([@gabriele-wolfox](https://github.com/gabriele-wolfox)) ([b9b6c5d](https://github.com/cloudnative-pg/klio/commit/b9b6c5d66be067b4828f082c0bb11df5264e0faf))
+* **server,operator:** Add a startup probe to the Klio server ([#816](https://github.com/cloudnative-pg/klio/issues/816)) ([@fcanovai](https://github.com/fcanovai)) ([e05807e](https://github.com/cloudnative-pg/klio/commit/e05807e989504b8d1c3f940f039f814f966e51b9))
+
+
+### Bug Fixes
+
+* **core:** Drop redundant embedded types in struct literals ([@gabriele-wolfox](https://github.com/gabriele-wolfox)) ([b1de4c1](https://github.com/cloudnative-pg/klio/commit/b1de4c1b57ea1f68ddbca6f713b48d28612311b2))
+* **deps:** Update all non-major go dependencies ([@renovate](https://github.com/renovate)[bot]) ([71873de](https://github.com/cloudnative-pg/klio/commit/71873de453cb41b4589346ab10ad790eefea482a))
+* **deps:** Update all non-major go dependencies ([@renovate](https://github.com/renovate)[bot]) ([5d98b8a](https://github.com/cloudnative-pg/klio/commit/5d98b8af121738d84aabffcb44c26904cbc20f10))
+* **deps:** Update all non-major go dependencies ([@renovate](https://github.com/renovate)[bot]) ([b278a6f](https://github.com/cloudnative-pg/klio/commit/b278a6f97ec5e16541b4f49e6970e118b298dcff))
+* **deps:** Update all non-major go dependencies ([@renovate](https://github.com/renovate)[bot]) ([75d00c5](https://github.com/cloudnative-pg/klio/commit/75d00c5c4a9eafa52a4bb486af23de9f80b446e9))
+* **deps:** Update all non-major go dependencies ([@renovate](https://github.com/renovate)[bot]) ([f425aa9](https://github.com/cloudnative-pg/klio/commit/f425aa95d47adf822636e389a547345c7874d776))
+* **deps:** Update all non-major go dependencies ([@renovate](https://github.com/renovate)[bot]) ([fc8e338](https://github.com/cloudnative-pg/klio/commit/fc8e338fcf1371841ff36264730b259a67c6f383))
+* **deps:** Update all non-major go dependencies ([@renovate](https://github.com/renovate)[bot]) ([2200472](https://github.com/cloudnative-pg/klio/commit/2200472dbf9c5da6da73a24f8d447baac38f7aca))
+* **deps:** Update all non-major go dependencies ([@renovate](https://github.com/renovate)[bot]) ([6b6ed91](https://github.com/cloudnative-pg/klio/commit/6b6ed917b27d9e6a534f81b83ca9ceb9d5a276d5))
+* **deps:** Update github.com/cloudnative-pg/cloudnative-pg/tests digest to 3658afd ([@renovate](https://github.com/renovate)[bot]) ([52736cd](https://github.com/cloudnative-pg/klio/commit/52736cd0da5b6ae6ac2777deb7e1bf379ada5095))
+* **deps:** Update github.com/cloudnative-pg/cloudnative-pg/tests digest to 3f8b6f0 ([@renovate](https://github.com/renovate)[bot]) ([204d2c3](https://github.com/cloudnative-pg/klio/commit/204d2c3d4d963d06675e164e4fb04f40d74cda22))
+* **deps:** Update github.com/cloudnative-pg/cloudnative-pg/tests digest to d136469 ([@renovate](https://github.com/renovate)[bot]) ([5cd1ef7](https://github.com/cloudnative-pg/klio/commit/5cd1ef7e3d1366b1f81faa18f1cf7dd0c5660232))
+* **deps:** Update module github.com/go-viper/mapstructure/v2 to v2.6.0 ([@renovate](https://github.com/renovate)[bot]) ([ecaf06e](https://github.com/cloudnative-pg/klio/commit/ecaf06e30dda1d0abad1f904d9340a5af7a34b19))
+
 ## [0.1.2](https://github.com/cloudnative-pg/klio/compare/v0.1.1...v0.1.2) (2026-12-14)
 
 
