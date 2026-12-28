@@ -514,6 +514,10 @@ system ID and refuses to mix data from the two clusters. If you hit
 this error, check whether another cluster on the same server is
 already using the same `clusterName`.
 
+If clusters in different namespaces share a name, you can prefix it with the
+namespace, as in `my-namespace-my-cluster`. Use `-` as the separator: names
+with a dot, such as `my-namespace.my-cluster`, are rejected.
+
 Deleting a cluster and later reusing its `clusterName` on the same
 server hits the same error, since the original cluster backups and
 WALs will still exist on the Klio server.
