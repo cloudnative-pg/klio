@@ -139,8 +139,12 @@ func (r *SendWalClusterReconciler) Reconcile(
 		return ctrl.Result{}, err
 	}
 
-	// no configuration changes when switching over
-	if cluster.Status.CurrentPrimary != cluster.Status.TargetPrimary {
+	isPrimary := r.PodName == cluster.Status.CurrentPrimary
+	isTargetPrimary := r.PodName == cluster.Status.TargetPrimary
+
+	// Only the current and target primaries wait. Other replicas must
+	// still prevent an automatic restart of send-wal.
+	if cluster.Status.CurrentPrimary != cluster.Status.TargetPrimary && (isPrimary || isTargetPrimary) {
 		contextLogger.Info(
 			"Switchover or failover is in progress, waiting for it to finish",
 			"currentPrimary", cluster.Status.CurrentPrimary,
@@ -149,9 +153,6 @@ func (r *SendWalClusterReconciler) Reconcile(
 
 		return reconcile.Result{}, nil
 	}
-
-	// if I'm a primary, my send-wal process need to be up
-	isPrimary := r.PodName == cluster.Status.CurrentPrimary
 
 	sendWALErr := r.reconcileSendWAL(ctx, isPrimary, sendWALRunning)
 

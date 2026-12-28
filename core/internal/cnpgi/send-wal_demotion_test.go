@@ -73,9 +73,9 @@ func TestReconcileRecordsStopAfterExit(t *testing.T) {
 		supervisor:         sendWAL,
 		setRetentionPolicy: func(context.Context, string) error { return nil },
 	}
-	reconcileWithPrimary := func(primary string) {
-		cluster.Status.CurrentPrimary = primary
-		cluster.Status.TargetPrimary = primary
+	reconcileWithPrimary := func(current, target string) {
+		cluster.Status.CurrentPrimary = current
+		cluster.Status.TargetPrimary = target
 		require.NoError(t, k8sClient.Status().Update(t.Context(), cluster))
 
 		_, err := r.Reconcile(t.Context(), reconcile.Request{NamespacedName: client.ObjectKeyFromObject(cluster)})
@@ -88,16 +88,20 @@ func TestReconcileRecordsStopAfterExit(t *testing.T) {
 		}
 	}
 
-	reconcileWithPrimary(podName)
+	reconcileWithPrimary(podName, podName)
 	require.Eventually(t, exitedAfterRuns(1), 5*time.Second, 10*time.Millisecond)
 	assert.Zero(t, sendWAL.StopRequestTime)
 
-	reconcileWithPrimary(otherName)
+	reconcileWithPrimary(otherName, otherName)
 	assert.NotZero(t, sendWAL.StopRequestTime, "the supervisor would restart send-wal on a replica")
 
-	reconcileWithPrimary(podName)
+	reconcileWithPrimary(podName, podName)
 	require.Eventually(t, exitedAfterRuns(2), 5*time.Second, 10*time.Millisecond)
 	assert.Zero(t, sendWAL.StopRequestTime, "the supervisor would not restart send-wal on a primary")
+
+	// The next reconcile may already see another switchover in progress.
+	reconcileWithPrimary(otherName, "cluster-example-3")
+	assert.NotZero(t, sendWAL.StopRequestTime, "the supervisor would restart send-wal during a switchover")
 }
 
 // TestReconcileRecordsStopWhenClusterNotFound checks that a deleted cluster
