@@ -20,8 +20,8 @@ one per job type:
   the segment from its Tier 1 archive and copies it to Tier 2.
 - **Backup processing** — when a base backup completes, the server enqueues
   one task that verifies the cluster's Tier 1 backups server-side and, when
-  the backup requested Tier 2 relay, migrates the cluster's backups to
-  Tier 2 and verifies them there.
+  the backup requested Tier 2 relay, copies to Tier 2 the missing backups
+  that its retention keeps, and verifies them there.
 
 Each stream is consumed one task at a time: a task is retried automatically
 after a failure, with the delay growing between attempts until they are
@@ -68,10 +68,39 @@ based on its increase misses that event.
 ## Failed Tasks and the Dead-Letter Queue
 
 A queued task that exhausts its attempts (retry schedule above) is moved to
-a dead-letter queue: the queue stops delivering it, and nothing retries it
-automatically again — an operator must retry or discard it. List failed
-tasks with `klio admin queue wal list-failed` and
-`klio admin queue backup list-failed`.
+a dead-letter queue, and the queue stops delivering it. List failed tasks with
+`klio admin queue wal list-failed` and `klio admin queue backup list-failed`.
+
+While a WAL task is queued, being retried or in the dead-letter queue, Tier 1
+retention keeps that segment and every later one of the same cluster, so they
+can still reach Tier 2. A WAL task left in the dead-letter queue therefore
+stops the Tier 1 WAL cleanup of its cluster: its Tier 1 WAL archive grows
+until you retry or discard the task.
+
+Failed backup tasks often need no action: the next successful backup task of
+the same cluster verifies all its Tier 1 backups and clears the failed tasks.
+If it requests Tier 2 relay, it also copies the missing backups that Tier 2
+retention keeps. Retry the failed tasks if you do not want to wait.
+
+The `LAST ATTEMPT` column shows when a task was dead-lettered. For the reason,
+look for `Error while handling queue message, retrying` in the server log.
+
+`retry` and `discard` act on one cluster, or on all with `--all-clusters`.
+The WAL commands also accept WAL file names, to act on those tasks only:
+
+```bash
+# Retry all failed WAL tasks of a cluster
+kubectl exec -it klio-server-klio-0 -- \
+  klio admin queue wal retry cluster-example
+
+# Retry two WAL tasks only
+kubectl exec -it klio-server-klio-0 -- \
+  klio admin queue wal retry cluster-example \
+  000000010000000000000003 000000010000000000000004
+```
+
+See the [`klio admin queue` reference](cli/klio_admin_queue.md) for every
+command and flag.
 
 If the failure was transient — for example, the Tier 2 object store was
 unreachable — re-enqueue the failed tasks with `klio admin queue wal retry`
@@ -86,21 +115,15 @@ retry or discard. The server removes such entries on its own the next time
 the dead-letter queue is listed, by any of the commands above or by its own
 cleanup.
 
-While a WAL task is queued, being retried or in the dead-letter queue, Tier 1
-retention keeps that segment and every later one of the same cluster, so they
-can still reach Tier 2. A WAL task left in the dead-letter queue therefore
-stops the Tier 1 WAL cleanup of its cluster: its Tier 1 WAL archive grows
-until you retry or discard the task.
-
 If a task should never run again, remove it with
 `klio admin queue wal discard` or `klio admin queue backup discard`.
 Discarding is destructive and permanent: a discarded task is never re-run.
 
 - A discarded backup task skips its post-backup processing. The base backup
   is safe in Tier 1, but it stays without server-side verification until the
-  next successful backup of the same cluster (which verifies and relays all
-  of the cluster's pending backups). Until then, the only copy of that
-  backup is on the Klio server's Tier 1 storage.
+  next successful backup task of the same cluster. If it was waiting for the
+  relay, it reaches Tier 2 only if a later backup requests Tier 2 relay while
+  Tier 2 retention still keeps it.
 - A discarded WAL task is never archived to Tier 2. The WAL segment stays in
   the local Tier 1 archive — until Tier 1 retention removes it — but it is
   missing from Tier 2, so a recovery served by a read-only (Tier 2-only)
