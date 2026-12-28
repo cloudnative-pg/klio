@@ -96,12 +96,16 @@ func isDLQRetry(headers nats.Header) bool {
 	return headers.Get(TaskOriginHeaderKey) == TaskOriginDLQRetry
 }
 
+// Escape dots to keep the cluster name in one NATS token and literal percent
+// signs so that names like "cluster.a" and "cluster%2Ea" remain distinct.
+var clusterSubjectEscaper = strings.NewReplacer("%", "%25", ".", "%2E") //nolint:gochecknoglobals
+
 func backupSubject(clusterName string) string {
-	return "klio.backup." + clusterName
+	return "klio.backup." + clusterSubjectEscaper.Replace(clusterName)
 }
 
 func walSubject(clusterName string) string {
-	return "klio.wal." + clusterName
+	return "klio.wal." + clusterSubjectEscaper.Replace(clusterName)
 }
 
 // New creates a new queue client.

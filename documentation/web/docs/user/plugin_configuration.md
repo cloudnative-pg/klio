@@ -492,10 +492,6 @@ spec:
   clusterName: my-custom-cluster-name
 ```
 
-As for a CloudNativePG `Cluster`, the value must be a valid DNS label of at
-most 50 characters: lowercase letters, digits and `-`, starting with a letter
-and not ending with `-`.
-
 :::warning Uniqueness across namespaces
 `clusterName` is the sole identity key for a cluster's WAL/backup stream
 on the Klio server it is registered with. It must be unique among all
@@ -513,10 +509,6 @@ This is expected, safe behavior: the server detects the mismatched
 system ID and refuses to mix data from the two clusters. If you hit
 this error, check whether another cluster on the same server is
 already using the same `clusterName`.
-
-If clusters in different namespaces share a name, you can prefix it with the
-namespace, as in `my-namespace-my-cluster`. Use `-` as the separator: names
-with a dot, such as `my-namespace.my-cluster`, are rejected.
 
 Deleting a cluster and later reusing its `clusterName` on the same
 server hits the same error, since the original cluster backups and
