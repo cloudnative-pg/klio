@@ -130,10 +130,8 @@ func (r *SendWalClusterReconciler) Reconcile(
 	cluster := cnpgv1.Cluster{}
 	if err := r.Get(ctx, req.NamespacedName, &cluster); err != nil {
 		if apierrors.IsNotFound(err) {
-			if sendWALRunning {
-				contextLogger.Info("cluster not found and send-wal is running, stopping send-wal")
-				_ = r.supervisor.EnsureProcessStopped(ctx, errors.New("cluster not found"))
-			}
+			contextLogger.Info("cluster not found, stopping send-wal")
+			_ = r.supervisor.EnsureProcessStopped(ctx, errors.New("cluster not found"))
 
 			return ctrl.Result{}, nil
 		}
@@ -141,8 +139,12 @@ func (r *SendWalClusterReconciler) Reconcile(
 		return ctrl.Result{}, err
 	}
 
-	// no configuration changes when switching over
-	if cluster.Status.CurrentPrimary != cluster.Status.TargetPrimary {
+	isPrimary := r.PodName == cluster.Status.CurrentPrimary
+	isTargetPrimary := r.PodName == cluster.Status.TargetPrimary
+
+	// Only the current and target primaries wait. Other replicas must
+	// still prevent an automatic restart of send-wal.
+	if cluster.Status.CurrentPrimary != cluster.Status.TargetPrimary && (isPrimary || isTargetPrimary) {
 		contextLogger.Info(
 			"Switchover or failover is in progress, waiting for it to finish",
 			"currentPrimary", cluster.Status.CurrentPrimary,
@@ -151,9 +153,6 @@ func (r *SendWalClusterReconciler) Reconcile(
 
 		return reconcile.Result{}, nil
 	}
-
-	// if I'm a primary, my send-wal process need to be up
-	isPrimary := r.PodName == cluster.Status.CurrentPrimary
 
 	sendWALErr := r.reconcileSendWAL(ctx, isPrimary, sendWALRunning)
 
@@ -171,7 +170,8 @@ func (r *SendWalClusterReconciler) reconcileSendWAL(ctx context.Context, isPrima
 	case isPrimary && !running:
 		return r.supervisor.EnsureProcessStarted(ctx)
 
-	case !isPrimary && running:
+	case !isPrimary:
+		// Also when send-wal is not running, to prevent its automatic restart
 		return r.supervisor.EnsureProcessStopped(ctx, ErrInstanceIsReplica)
 	}
 

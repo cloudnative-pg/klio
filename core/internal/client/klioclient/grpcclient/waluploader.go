@@ -108,7 +108,7 @@ func (g *grpcWALStream) Close(_ context.Context) error {
 
 // startFeedbackReader starts the background goroutine that drains the server's
 // per-block acknowledgments.
-func (g *grpcWALStream) startFeedbackReader() {
+func (g *grpcWALStream) startFeedbackReader(cancelStream context.CancelCauseFunc) {
 	g.ackDone = make(chan struct{})
 
 	go func() {
@@ -119,6 +119,10 @@ func (g *grpcWALStream) startFeedbackReader() {
 			if err != nil {
 				if !errors.Is(err, io.EOF) {
 					g.ackErr = fmt.Errorf("error while receiving WAL block ack: %w", err)
+					// PostgreSQL may be idle, with no next SendBlock to observe the error.
+					if cancelStream != nil {
+						cancelStream(g.ackErr)
+					}
 				}
 
 				return

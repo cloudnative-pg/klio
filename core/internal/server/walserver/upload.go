@@ -39,6 +39,7 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/opentelemetry"
 	"github.com/cloudnative-pg/klio/core/internal/queue"
 	"github.com/cloudnative-pg/klio/core/internal/repository"
+	"github.com/cloudnative-pg/klio/core/internal/wal"
 )
 
 type incoherentRequestError struct {
@@ -124,6 +125,10 @@ type putHandler struct {
 	blockMeta walUploadBlockMetadata
 	walBuffer *repository.Writer
 
+	// uploadKey is the entry this call holds in Implementation.uploads, empty
+	// until the WAL file is opened.
+	uploadKey string
+
 	writtenBytes uint64
 	flushedBytes uint64
 
@@ -144,6 +149,12 @@ func (w *Implementation) Put(req grpc.WAL_PutServer) error {
 		logger:    log.FromContext(req.Context()),
 		startTime: time.Now(),
 	}
+
+	defer func() {
+		if h.uploadKey != "" {
+			w.uploads.Delete(h.uploadKey)
+		}
+	}()
 
 	return h.run(req.Context())
 }
@@ -309,10 +320,24 @@ func (h *putHandler) validateRequest(ctx context.Context, request *grpc.PutReque
 const putWriteBufferSize = 4 * 1024 * 1024
 
 // openWriter lazily creates the WAL buffer writer on the first received block.
+// It refuses the upload when another Put call is writing the same file.
 func (h *putHandler) openWriter(request *grpc.PutRequest) error {
 	if h.walBuffer != nil {
 		return nil
 	}
+
+	// The file on disk is the same with and without the .partial suffix.
+	key := path.Join(h.blockMeta.clusterName, wal.TrimPartialSuffix(h.blockMeta.walFileName))
+	if _, inProgress := h.impl.uploads.LoadOrStore(key, struct{}{}); inProgress {
+		h.logger.Warning(
+			"Refused WAL upload, another client is already writing this file",
+			"clusterName", h.blockMeta.clusterName,
+			"walName", h.blockMeta.walFileName,
+		)
+
+		return status.Error(grpccodes.Aborted, errUploadInProgress.Error())
+	}
+	h.uploadKey = key
 
 	walBuffer, err := h.impl.conn.NewWriter(
 		repository.WriterOptions{

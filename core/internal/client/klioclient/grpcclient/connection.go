@@ -50,6 +50,7 @@ func (c *Connection) StoreWALStreaming(
 	sendToTier2 bool,
 	walStartLSN uint64,
 	feedbackChannel chan<- wal.Feedback,
+	cancelStream context.CancelCauseFunc,
 ) (klioclient.WALUploader, error) {
 	stream, err := c.Put(ctx)
 	if err != nil {
@@ -65,7 +66,7 @@ func (c *Connection) StoreWALStreaming(
 		walStartLSN:     walStartLSN,
 		feedbackChannel: feedbackChannel,
 	}
-	g.startFeedbackReader()
+	g.startFeedbackReader(cancelStream)
 
 	return g, nil
 }
