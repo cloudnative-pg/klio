@@ -73,19 +73,28 @@ func (s *Connection) VerifyBackups(ctx context.Context, opts VerifyOpts) error {
 	return s.verifySpecificBackups(ctx, opts.Hostname, opts.BackupNames)
 }
 
-// verifyAllBackups verifies all backups for the given hostname.
-// It directly invokes kopia snapshot verify without fetching snapshot IDs,
-// relying on the fact that the kopia client is already scoped to the hostname.
+// verifyAllBackups verifies all backups for the given hostname. A repository
+// holds the snapshots of every cluster, and `kopia snapshot verify` without IDs
+// reads all of them, so only the root object IDs of the hostname are passed.
 func (s *Connection) verifyAllBackups(ctx context.Context, hostname string) error {
 	contextLogger := log.FromContext(ctx)
 
-	// When verifying all backups, we can skip fetching snapshot IDs.
-	// The kopia client is already scoped to the correct hostname via
-	// --override-hostname, so `kopia snapshot verify` without IDs will
-	// verify all snapshots for this hostname.
-	contextLogger.Info("Verifying all backups for hostname", "hostname", hostname)
+	entries, err := s.kopia.ListSnapshots(ctx, nil, contextLogger.Debug)
+	if err != nil {
+		return err
+	}
 
-	result, err := s.kopia.VerifySnapshots(ctx)
+	rootObjectIDs := rootObjIDsForHost(ctx, entries, hostname)
+	if len(rootObjectIDs) == 0 {
+		contextLogger.Info("No backups to verify for hostname", "hostname", hostname)
+
+		return nil
+	}
+
+	contextLogger.Info("Verifying all backups for hostname",
+		"hostname", hostname, "objectsCount", len(rootObjectIDs))
+
+	result, err := s.kopia.VerifySnapshots(ctx, rootObjectIDs...)
 	if err != nil {
 		return classifyVerifyError(ctx, result, err)
 	}
@@ -142,6 +151,16 @@ func (s *Connection) getBackupRootObjIDs(
 		return nil, err
 	}
 
+	rootObjIDs := rootObjIDsForHost(ctx, entries, hostname)
+	if len(rootObjIDs) == 0 {
+		return nil, fmt.Errorf("%w: %q", ErrNoSnapshotsForBackup, backupName)
+	}
+
+	return rootObjIDs, nil
+}
+
+// rootObjIDsForHost returns the root object IDs of the snapshots of hostname.
+func rootObjIDsForHost(ctx context.Context, entries []kopiaClient.Manifest, hostname string) []string {
 	rootObjIDs := make([]string, 0, len(entries))
 
 	for _, e := range entries {
@@ -151,8 +170,8 @@ func (s *Connection) getBackupRootObjIDs(
 
 		// An incomplete snapshot has no root entry to verify.
 		if e.RootEntry == nil || e.RootEntry.ObjID == "" {
-			contextLogger.Info("Skipping snapshot without a root object ID",
-				"backupName", backupName, "snapshotID", e.ID)
+			log.FromContext(ctx).Info("Skipping snapshot without a root object ID",
+				"hostname", hostname, "snapshotID", e.ID)
 
 			continue
 		}
@@ -160,11 +179,7 @@ func (s *Connection) getBackupRootObjIDs(
 		rootObjIDs = append(rootObjIDs, e.RootEntry.ObjID)
 	}
 
-	if len(rootObjIDs) == 0 {
-		return nil, fmt.Errorf("%w: %q", ErrNoSnapshotsForBackup, backupName)
-	}
-
-	return rootObjIDs, nil
+	return rootObjIDs
 }
 
 // classifyVerifyError inspects the verify result to distinguish corruption

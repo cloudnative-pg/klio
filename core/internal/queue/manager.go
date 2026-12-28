@@ -58,6 +58,11 @@ var errWALFilterUnsupported = errors.New("WAL name filtering is only supported f
 // name alone would select WAL files of unrelated clusters.
 var errWALFilterRequiresCluster = errors.New("WAL name filtering requires a cluster name")
 
+// dlqMu serializes the listings and purges of the dead-letter queues, run by
+// the consumers of every cluster and by the admin commands: a listing fails
+// if entries are deleted while it reads them.
+var dlqMu sync.Mutex //nolint:gochecknoglobals // shared by every StreamManager of the process
+
 // FailedTask represents a task that has failed and has been sent to the Dead Letter Queue (DLQ) stream.
 type FailedTask[T clusterTask] struct {
 	// Sequence is the sequence number of the message in the DLQ stream.
@@ -365,58 +370,6 @@ func mergePolicyField[T any](current *T, conflict bool, candidate *T) (*T, bool)
 	}
 }
 
-// configureStreams creates or updates all JetStream streams required by Klio.
-func (m *StreamManager) configureStreams(ctx context.Context, js jetstream.JetStream) error {
-	configs := []jetstream.StreamConfig{
-		{
-			Name:        klioWalStreamName,
-			Retention:   jetstream.WorkQueuePolicy,
-			Description: "Klio WAL Stream",
-			Subjects:    []string{walSubject("*")},
-			Storage:     jetstream.FileStorage,
-		},
-		{
-			Name:        klioDLQWalStreamName,
-			Retention:   jetstream.LimitsPolicy,
-			Description: "Klio Dead Letter Queue WAL Stream",
-			Subjects: []string{
-				fmt.Sprintf("%s.%s.%s",
-					server.JSAdvisoryConsumerMaxDeliveryExceedPre,
-					klioWalStreamName,
-					klioWalConsumerName),
-			},
-			Storage: jetstream.FileStorage,
-		},
-		{
-			Name:        klioBackupStreamName,
-			Retention:   jetstream.WorkQueuePolicy,
-			Description: "Klio Backup Stream",
-			Subjects:    []string{backupSubject("*")},
-			Storage:     jetstream.FileStorage,
-		},
-		{
-			Name:        klioDLQBackupStreamName,
-			Retention:   jetstream.LimitsPolicy,
-			Description: "Klio Dead Letter Queue Backup Stream",
-			Subjects: []string{
-				fmt.Sprintf("%s.%s.%s",
-					server.JSAdvisoryConsumerMaxDeliveryExceedPre,
-					klioBackupStreamName,
-					klioBackupConsumerName),
-			},
-			Storage: jetstream.FileStorage,
-		},
-	}
-
-	for _, cfg := range configs {
-		if _, err := js.CreateOrUpdateStream(ctx, cfg); err != nil {
-			return fmt.Errorf("while creating or updating JetStream stream %q: %w", cfg.Name, err)
-		}
-	}
-
-	return nil
-}
-
 // purgeWALDLQEntries discards the WAL dead-letter queue entries for the given
 // cluster and WAL file, releasing the original failed messages they reference.
 // It is called by the WAL consumer after running a retried WAL task, whatever
@@ -459,6 +412,9 @@ func purgeDLQEntries[T clusterTask](
 	if len(failed) == 0 {
 		return 0, nil
 	}
+
+	dlqMu.Lock()
+	defer dlqMu.Unlock()
 
 	dlqStream, err := m.loadStreamOrNil(dlqName)
 	if err != nil {
@@ -624,6 +580,9 @@ func listFailedTasks[T clusterTask](
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+
+	dlqMu.Lock()
+	defer dlqMu.Unlock()
 
 	// Snapshot how many entries the DLQ stream holds so listPager can detect a
 	// short read and avoid returning a silently truncated listing.

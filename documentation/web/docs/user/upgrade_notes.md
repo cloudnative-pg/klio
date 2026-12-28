@@ -9,7 +9,7 @@ This page lists version-specific changes that may require
 manual action when upgrading Klio. For the generic upgrade procedure,
 see the [Helm chart page](helm_chart.mdx#upgrades).
 
-## Upgrading from 0.1.2
+## 0.1.2 to 0.2.0
 
 ### Upgrade the Server image with the operator
 
@@ -38,6 +38,50 @@ you upgrade the operator.
 The probe handler is always set by Klio. The timing fields you set in the
 `klio-plugin` container `startupProbe` are kept, and the default allows the
 plugin 30 seconds to start.
+
+### Per-cluster queue processing
+
+Klio now processes WAL and backup tasks independently for each cluster.
+A slow or failing task no longer delays other clusters. Backups of the
+same cluster still run one at a time.
+
+On the first startup after the upgrade, Klio keeps pending tasks and
+automatically retries tasks in both dead-letter queues. These tasks
+disappear from `list-failed` during replay and return only if they exhaust
+their retries again. No manual action is required.
+
+A cluster handles its replayed tasks before its newer ones. A replayed task
+that still fails holds back the later tasks of its cluster until it
+exhausts its retries again: about 34 minutes for a WAL task and 1 hour 45
+minutes for a backup task. To avoid this delay, review the failed tasks
+before upgrading:
+
+```bash
+kubectl exec -it klio-server-klio-0 -- klio admin queue wal list-failed
+kubectl exec -it klio-server-klio-0 -- klio admin queue backup list-failed
+```
+
+Then discard the ones that cannot succeed, for one cluster at a time. The
+WAL command also accepts WAL file names after the cluster name, to discard
+those tasks only:
+
+```bash
+# Discard all failed WAL tasks of a cluster
+kubectl exec -it klio-server-klio-0 -- \
+  klio admin queue wal discard <cluster-name>
+
+# Discard the failed tasks of two WAL files only
+kubectl exec -it klio-server-klio-0 -- \
+  klio admin queue wal discard <cluster-name> \
+  000000010000000000000003 000000010000000000000004
+
+# Discard all failed backup tasks of a cluster
+kubectl exec -it klio-server-klio-0 -- \
+  klio admin queue backup discard <cluster-name>
+```
+
+A discarded WAL file never reaches Tier 2, which can prevent point-in-time
+recovery past that point.
 
 ## 0.0.21 to 0.1.0
 

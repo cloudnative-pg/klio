@@ -234,6 +234,31 @@ func walIngestPanels() []sizedPanel {
 	}
 }
 
+// clusterQueueLegend names a per-cluster queue series by cluster and server.
+const clusterQueueLegend = "{{cluster_name}} ({{k8s_namespace_name}}/{{server}})"
+
+// clusterQueueExpr returns the messages of each cluster in stream, per server.
+func clusterQueueExpr(stream string) string {
+	sc := scope{matcher: fmt.Sprintf(`stream="%s",%s`, stream, walMatcher)}
+
+	return fmt.Sprintf("max by (cluster_name, k8s_namespace_name, server) (%s)",
+		serverLabel(sc.series("klio_server_queue_cluster_messages")))
+}
+
+// clusterQueueMessages returns the messages of each cluster in stream.
+func clusterQueueMessages(stream string) target {
+	return query(clusterQueueExpr(stream), clusterQueueLegend)
+}
+
+// pendingClusterTasks returns the tasks of each cluster in the work stream
+// that are not in the dead-letter stream dlq: a dead-lettered task stays in
+// the work stream until it is retried or discarded. The difference is floored
+// at zero because a dead-letter entry can outlive its task.
+func pendingClusterTasks(stream, dlq string) target {
+	return query(fmt.Sprintf("clamp_min(%s - %s, 0)", clusterQueueExpr(stream), clusterQueueExpr(dlq)),
+		clusterQueueLegend)
+}
+
 // backupMaintenancePanels returns the relay, verification and maintenance
 // panels.
 func backupMaintenancePanels() []sizedPanel {
@@ -244,6 +269,18 @@ func backupMaintenancePanels() []sizedPanel {
 				"{{cluster_name}} / {{outcome}}",
 			),
 		).Description("Total tier-2 relay attempts since the server last restarted, per cluster and outcome.")),
+
+		sized(largePanelWidth, mediumPanelHeight, timeseriesPanel("Backup tasks in the queue", units.Number,
+			pendingClusterTasks("klio-backup-stream", "klio-dlq-backup-stream"),
+		).Decimals(0).Description("Backup tasks of each cluster waiting, running or being retried, without "+
+			"the ones in the dead-letter queue. A large backup can take hours to relay, so a line above zero "+
+			"is not a failure by itself: check the relay attempts.")),
+
+		sized(largePanelWidth, mediumPanelHeight, timeseriesPanel("Backup tasks in the dead-letter queue", units.Number,
+			clusterQueueMessages("klio-dlq-backup-stream"),
+		).Decimals(0).AlertAbove(1).
+			Description("Backup tasks of each cluster in the dead-letter queue. Run `klio admin queue backup "+
+				"list-failed` to see them. The cluster's latest backups may be missing from tier 2.")),
 
 		sized(largePanelWidth, mediumPanelHeight, timeseriesPanel("Backup verification runs", units.Number,
 			query(
@@ -281,13 +318,31 @@ func servedClusterPanels() []sizedPanel {
 				"{{cluster_name}}",
 			),
 		).Description("Bytes difference between the WALs in tier 1 and tier 2 per cluster.")),
+
+		sized(largePanelWidth, mediumPanelHeight, timeseriesPanel("WAL tasks in the queue", units.Number,
+			pendingClusterTasks("klio-wal-stream", "klio-dlq-wal-stream"),
+		).Decimals(0).Description("WAL tasks of each cluster waiting, running or being retried, without the "+
+			"ones in the dead-letter queue. A growing line can indicate a slow or stalled relay.")),
+
+		sized(largePanelWidth, mediumPanelHeight, timeseriesPanel("WAL tasks in the dead-letter queue", units.Number,
+			clusterQueueMessages("klio-dlq-wal-stream"),
+		).Decimals(0).AlertAbove(1).
+			Description("WAL tasks of each cluster in the dead-letter queue. Run `klio admin queue wal "+
+				"list-failed` to see them. Their WAL files are missing from tier 2, which can prevent recovery.")),
+
+		sized(largePanelWidth, mediumPanelHeight, timeseriesPanel("Tier-2 WAL relay failures (total)", units.Number,
+			query(fmt.Sprintf(
+				"sum by (cluster_name, k8s_namespace_name, server) (%s)",
+				serverLabel(fmt.Sprintf(`klio_server_wal_upload_duration_nanoseconds_count{outcome="failure",%s}`, walMatcher))),
+				"{{cluster_name}} ({{k8s_namespace_name}}/{{server}})"),
+		).Description("Failed attempts to copy WAL files to tier 2 since server restart, including retries.")),
 	}
 }
 
 // serverHealthPanels returns the uptime and the embedded queue panels.
 func serverHealthPanels() []sizedPanel {
 	return []sizedPanel{
-		sized(largePanelWidth, mediumPanelHeight, statPanel("Server uptime", units.DurationInDaysHoursMinutesSeconds,
+		sized(smallPanelWidth, mediumPanelHeight, statPanel("Server uptime", units.DurationInDaysHoursMinutesSeconds,
 			query(fmt.Sprintf("max by (k8s_namespace_name, server) (%s)",
 				serverLabel(serverScope.series("klio_server_uptime_seconds"))),
 				"{{k8s_namespace_name}}/{{server}}"),
@@ -317,14 +372,13 @@ func dlqTask(selector string) string {
 }
 
 // dlqPanels returns the dead-letter queue panels, shown in the server health
-// row under the queue ones. The counter shows the total
-// since the server last restarted, as the backup maintenance ones: a counter
-// series only appears on its first event, which increase() would not count.
+// row under the queue ones. The tasks stuck for each cluster are in the WAL
+// relay and backup task panels, which count the dead-lettered ones too.
 func dlqPanels() []sizedPanel {
 	dlqStreams := scope{matcher: `stream=~"klio-dlq-.+",` + serverMatcher}
 
 	return []sizedPanel{
-		sized(largestPanelWidth, mediumPanelHeight, statPanel("Dead-letter queue entries", units.Number,
+		sized(smallPanelWidth, mediumPanelHeight, statPanel("Dead-letter queue entries", units.Number,
 			query(fmt.Sprintf("sum by (k8s_namespace_name, server, task) (%s)",
 				dlqTask(serverLabel(dlqStreams.series("klio_server_queue_messages")))),
 				"{{k8s_namespace_name}}/{{server}} {{task}}"),
@@ -333,15 +387,6 @@ func dlqPanels() []sizedPanel {
 			Description("Entries currently in the dead-letter queue of each server, per task type (`wal` or "+
 				"`backup`). A value above zero means tasks wait for `klio admin queue wal|backup retry` or `discard`. It "+
 				"can include entries whose original task no longer exists: the next queue command removes them.")),
-
-		sized(largestPanelWidth, mediumPanelHeight, timeseriesPanel("Tasks moved to the dead-letter queue",
-			units.Number,
-			query(fmt.Sprintf("sum by (cluster_name, task) (%s)",
-				dlqTask(servedScope.series("klio_server_queue_dlq_captured_total"))),
-				"{{cluster_name}} {{task}}"),
-		).Decimals(0).
-			Description("Total tasks moved to the dead-letter queue after exhausting their delivery attempts since "+
-				"the server last restarted, per cluster and task type.")),
 	}
 }
 

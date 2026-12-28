@@ -61,8 +61,12 @@ type BackupTaskHandler func(ctx context.Context, t *BackupTask) error
 // ConsumeBackupReceivedMessages starts consuming the backup received messages and ends
 // when the context is canceled. After a successful handler run, all dead-letter
 // queue entries for the backed-up cluster are purged.
+//
+// Each cluster has its own durable consumer, processing its backup tasks one
+// at a time, so a cluster whose task is long or keeps failing only holds back
+// itself (see consumePerCluster).
 func (q *Conn) ConsumeBackupReceivedMessages(ctx context.Context, handler BackupTaskHandler) error {
-	logger := log.FromContext(ctx).WithName("backup-consumer")
+	logger := log.FromContext(ctx)
 
 	wrapped := func(ctx context.Context, t *BackupTask, headers nats.Header, _ uint64) error {
 		if isDLQRetry(headers) {
@@ -87,5 +91,5 @@ func (q *Conn) ConsumeBackupReceivedMessages(ctx context.Context, handler Backup
 		return nil
 	}
 
-	return internalConsumeMessages(ctx, wrapped, q.backupConsumer, klioDLQBackupStreamName)
+	return consumePerCluster(ctx, q.backupQueue, func(context.Context) taskHandler[BackupTask] { return wrapped })
 }

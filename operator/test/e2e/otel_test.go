@@ -612,6 +612,7 @@ func assertOTELMetricsReceived(
 	assert.InDelta(t, 0, failures, 0.001, "should have no backup failures")
 
 	assertOTELQueueMetrics(t, promMetrics)
+	assertOTELClusterQueueMetrics(ctx, t, cfg, scenario, collectorPod)
 
 	// Verify WAL metrics (Tier 1 and Tier 2)
 	assertOTELWALMetrics(ctx, t, cfg, scenario, promMetrics, collectorPod)
@@ -753,6 +754,50 @@ func assertOTELQueueMetrics(t *testing.T, promMetrics metrics.PrometheusMetrics)
 				"queue byte count for stream %q should be non-negative", stream)
 		}
 	}
+}
+
+// assertOTELClusterQueueMetrics verifies the per-cluster queue gauge is
+// exported for the test cluster on every stream. The cluster has Tier 2
+// enabled, so its WAL and backup tasks go through both queues.
+func assertOTELClusterQueueMetrics(
+	ctx context.Context,
+	t *testing.T,
+	cfg *envconf.Config,
+	scenario *otelMetricsScenario,
+	collectorPod *corev1.Pod,
+) {
+	t.Helper()
+
+	const clusterName = "test-cluster"
+
+	err := wait.For(
+		func(ctx context.Context) (bool, error) {
+			fresh, fetchErr := fetchCollectorMetrics(ctx, cfg.Client().RESTConfig(),
+				scenario.namespace.Name, collectorPod.Name)
+			if fetchErr != nil {
+				return false, nil //nolint:nilerr // retry on transient errors
+			}
+
+			for _, stream := range []string{
+				"klio-wal-stream",
+				"klio-backup-stream",
+				"klio-dlq-wal-stream",
+				"klio-dlq-backup-stream",
+			} {
+				labels := map[string]string{"cluster_name": clusterName, "stream": stream}
+				if _, found := fresh.GetValueWithLabels("klio_server_queue_cluster_messages", labels); !found {
+					return false, nil
+				}
+			}
+
+			return true, nil
+		},
+		wait.WithTimeout(3*time.Minute),
+		wait.WithInterval(10*time.Second),
+		wait.WithContext(ctx),
+	)
+	require.NoError(t, err,
+		"klio_server_queue_cluster_messages{cluster_name=%q} not found on every stream within timeout", clusterName)
 }
 
 // assertOTELWALMetrics verifies WAL-related metrics from Tier 1 and Tier 2.

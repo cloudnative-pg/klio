@@ -138,7 +138,8 @@ const (
 	ServerQueueMessagesMetric = "klio.server.queue.messages"
 	ServerQueueBytesMetric    = "klio.server.queue.bytes"
 
-	ServerQueueDLQCapturedMetric = "klio.server.queue.dlq.captured"
+	ServerQueueDLQCapturedMetric     = "klio.server.queue.dlq.captured"
+	ServerQueueClusterMessagesMetric = "klio.server.queue.cluster.messages"
 )
 
 // PluginBackupMetrics holds OTel instruments for backup lifecycle tracking.
@@ -253,12 +254,11 @@ type PluginWalMetrics struct {
 	RestoreDuration metric.Int64Histogram
 }
 
-// ServerQueueMetrics holds OTel instruments for the dead-letter queue (DLQ)
-// of the embedded work queue. Every recording carries a `stream` attribute
-// (the DLQ stream name) and a `cluster_name` attribute identifying the
-// PostgreSQL cluster of the failed task.
+// ServerQueueMetrics holds OTel instruments for the embedded work queue.
+// Every recording carries the cluster name and stream name.
 type ServerQueueMetrics struct {
-	DLQCaptured metric.Int64Counter
+	DLQCaptured     metric.Int64Counter
+	ClusterMessages metric.Int64Gauge
 }
 
 // Centralized metric instrument instances.
@@ -565,10 +565,15 @@ func InitPluginWalMetrics() {
 	)
 }
 
-// InitServerQueueMetrics creates OTel instruments for the dead-letter queue
-// of the embedded work queue.
+// InitServerQueueMetrics creates OTel instruments for the embedded work queue.
 func InitServerQueueMetrics() {
 	meter := otel.Meter(Meter)
+
+	ServerQueue.ClusterMessages, _ = meter.Int64Gauge(ServerQueueClusterMessagesMetric,
+		metric.WithDescription("Messages per cluster and stream. Work queues include dead-lettered tasks; "+
+			"dead-letter queues count advisories independently."),
+		metric.WithUnit("{messages}"),
+	)
 
 	ServerQueue.DLQCaptured, _ = meter.Int64Counter(ServerQueueDLQCapturedMetric,
 		metric.WithDescription("Number of tasks that failed their last delivery attempt and are moved to "+

@@ -232,6 +232,19 @@ func (b *timeseriesPanelBuilder) Decimals(decimals float64) *timeseriesPanelBuil
 	return b
 }
 
+// AlertAbove draws a red dashed line and area from value up, so a series
+// crossing it stands out while keeping its own color.
+func (b *timeseriesPanelBuilder) AlertAbove(value float64) *timeseriesPanelBuilder {
+	b.vis.
+		Thresholds(dashboardv2beta1.NewThresholdsConfigBuilder().
+			Mode(dashboardv2beta1.ThresholdsModeAbsolute).
+			Steps([]dashboardv2beta1.Threshold{{Color: "transparent"}, {Value: &value, Color: "red"}})).
+		ThresholdsStyle(common.NewGraphThresholdsStyleConfigBuilder().
+			Mode(common.GraphThresholdsStyleModeDashedAndArea))
+
+	return b
+}
+
 // Description sets the panel description, shown in its info tooltip.
 func (b *timeseriesPanelBuilder) Description(description string) *timeseriesPanelBuilder {
 	b.description = description
