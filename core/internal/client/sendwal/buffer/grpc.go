@@ -38,6 +38,7 @@ type KlioClientTimelineHandler struct {
 
 	stream          klioclient.WALUploader
 	feedbackChannel chan<- wal.Feedback
+	cancelStream    context.CancelCauseFunc
 
 	sendToTier2 bool
 
@@ -53,6 +54,7 @@ func NewKlioClientTimelineHandler(
 	conn *grpcclient.Connection,
 	sendToTier2 bool,
 	feedbackChannel chan<- wal.Feedback,
+	cancelStream context.CancelCauseFunc,
 ) *KlioClientTimelineHandler {
 	return &KlioClientTimelineHandler{
 		conn:            conn,
@@ -61,6 +63,7 @@ func NewKlioClientTimelineHandler(
 		stream:          nil,
 		sendToTier2:     sendToTier2,
 		feedbackChannel: feedbackChannel,
+		cancelStream:    cancelStream,
 	}
 }
 
@@ -91,6 +94,7 @@ func (timelineHandler *KlioClientTimelineHandler) OpenWAL(ctx context.Context, b
 		timelineHandler.sendToTier2,
 		blockpos,
 		timelineHandler.feedbackChannel,
+		timelineHandler.cancelStream,
 	)
 	if err != nil {
 		return fmt.Errorf("while starting WAL file streaming (pos %v): %w", blockpos, err)

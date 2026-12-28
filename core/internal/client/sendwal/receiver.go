@@ -438,6 +438,7 @@ func (s *Process) startReplication(
 			"timeline", timeline,
 		)
 
+		streamCtx, cancelStream := context.WithCancelCause(ctx)
 		feedbackChannel := make(chan wal.Feedback, 100)
 
 		klioHandler := buffer.NewKlioClientTimelineHandler(
@@ -446,6 +447,7 @@ func (s *Process) startReplication(
 			s.client,
 			s.sendToTier2,
 			feedbackChannel,
+			cancelStream,
 		)
 
 		walBuffer := buffer.New(
@@ -455,7 +457,8 @@ func (s *Process) startReplication(
 			s.config.Source.BufferSize,
 		)
 
-		copyDoneResult, err := s.manageWALStream(ctx, conn, walBuffer, feedbackChannel)
+		copyDoneResult, err := s.manageWALStream(streamCtx, conn, walBuffer, feedbackChannel)
+		cancelStream(nil)
 		if err != nil {
 			return err
 		}
@@ -501,7 +504,10 @@ loop:
 	for {
 		messages, err := walReceiver.ReceiveAvailable(ctx)
 		if err != nil {
-			contextLogger.Error(err, "receive message failed")
+			if ctx.Err() == nil {
+				contextLogger.Error(err, "receive message failed")
+			}
+
 			break loop
 		}
 
@@ -579,9 +585,7 @@ loop:
 
 	// We close the WAL we're writing, and this ensures we received all the feedback.
 	contextLogger.Info("Closing WAL sender to Klio server")
-	if err := buffer.CloseCurrentWAL(ctx); err != nil {
-		return nil, fmt.Errorf("cannot close WAL sender to Klio server: %w", err)
-	}
+	closeErr := buffer.CloseCurrentWAL(ctx)
 
 	// The reader is stopped and we read everything in it. We can close the feedback
 	// channel allowing the feedback sender to stop.
@@ -590,6 +594,13 @@ loop:
 	// Stop the feedback sender and flush the final status.
 	contextLogger.Info("Stopping feedback sender to PostgreSQL")
 	feedbackSender.Stop()
+
+	if cause := context.Cause(ctx); cause != nil {
+		return nil, cause
+	}
+	if closeErr != nil {
+		return nil, fmt.Errorf("cannot close WAL sender to Klio server: %w", closeErr)
+	}
 
 	contextLogger.Info("WAL streaming loop terminated, sending CopyDone")
 	copyDoneResult, err := pglogrepl.SendStandbyCopyDone(ctx, conn)

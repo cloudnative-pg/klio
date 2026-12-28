@@ -163,6 +163,8 @@ func (wal *Data) CloseCurrentWAL(ctx context.Context) error {
 	}
 
 	if err := wal.Flush(ctx); err != nil {
+		// Join the ack reader before the caller closes its feedback channel.
+		_ = wal.walHandler.CloseWAL(ctx)
 		return fmt.Errorf("while flushing WAL handler: %w", err)
 	}
 
