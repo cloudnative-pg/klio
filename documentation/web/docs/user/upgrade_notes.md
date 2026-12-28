@@ -79,22 +79,24 @@ After upgrading, check for failed WAL tasks:
 klio admin queue wal list-failed
 ```
 
-For each failed task, do one of the following:
+For each cluster with failed tasks, do one of the following. To act on some
+tasks only, add their WAL file names after the cluster name.
 
-- Retry it, if the cause is fixed (for example, Tier 2 was unreachable):
+- Retry them, if the cause is fixed (for example, Tier 2 was unreachable):
 
   ```bash
   klio admin queue wal retry <cluster-name>
   ```
 
-- Discard it, if it cannot succeed. Tier 1 can then remove the WAL files that
-  task was holding back:
+- Discard them, if they cannot succeed. Tier 1 can then remove the WAL files
+  those tasks were holding back:
 
   ```bash
   klio admin queue wal discard <cluster-name>
   ```
 
-Discarding means those WAL files will not reach Tier 2.
+Discarded WAL files never reach Tier 2: point-in-time recovery from Tier 2
+alone cannot go past the first missing one.
 
 ### Removed queue stream
 
