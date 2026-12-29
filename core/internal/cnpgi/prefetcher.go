@@ -25,6 +25,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -35,7 +36,6 @@ import (
 	"github.com/sourcegraph/conc/pool"
 
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
-	"github.com/cloudnative-pg/klio/core/internal/client/klioclient/grpcclient"
 )
 
 const (
@@ -82,12 +82,17 @@ func (e *walEntry) isReadyPrefetch() bool {
 	return e.isPrefetch && e.state == walStateReady
 }
 
+// walDownloader downloads a WAL file from a Klio server.
+type walDownloader interface {
+	GetWALStreaming(ctx context.Context, walName string, out io.Writer) error
+}
+
 // walPrefetcher manages prefetching of WAL files for faster recovery.
 type walPrefetcher struct {
 	mu              sync.Mutex
 	entries         map[string]*walEntry
 	spoolDir        string
-	connection      *grpcclient.Connection
+	connection      walDownloader
 	prefetchCount   int
 	downloadTimeout time.Duration
 
@@ -104,7 +109,7 @@ type walPrefetcher struct {
 // newWALPrefetcher creates a new WAL prefetcher.
 func newWALPrefetcher(
 	spoolDir string,
-	connection *grpcclient.Connection,
+	connection walDownloader,
 	prefetchCount int,
 	maxConcurrentDownloads int,
 ) *walPrefetcher {
