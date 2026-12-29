@@ -64,7 +64,7 @@ require (
 	github.com/avast/retry-go/v5 v5.1.1 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.3 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.18 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.24 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.43 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.21 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.21 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.21 // indirect
@@ -76,7 +76,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sso v1.41.4 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.4 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.4 // indirect
-	github.com/aws/smithy-go v1.33.0 // indirect
+	github.com/aws/smithy-go v1.33.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/brunoscheufler/aws-ecs-metadata-go v0.0.0-20221221133751-67e37ae746cd // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
@@ -258,3 +258,5 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
+
+replace github.com/fclairamb/afero-s3 => github.com/fcanovai/afero-s3 v0.0.0-20261229131726-2ef82cd5d265

@@ -471,6 +471,10 @@ providers.
 Tier 2 is configured using the `tier2.s3` field in the Server spec. The
 configuration is the same for both AWS S3 and S3-compatible providers.
 
+WAL files larger than 8 MiB after compression are uploaded in 8 MiB parts, up
+to four at a time. Each upload in progress can use about 40 MiB of memory, so
+take it into account when setting the memory limits of the Klio server.
+
 #### Basic Configuration with Credentials
 
 ```yaml

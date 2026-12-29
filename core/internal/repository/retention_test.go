@@ -21,6 +21,7 @@ package repository
 
 import (
 	"context"
+	"os"
 	"path"
 	"testing"
 
@@ -198,4 +199,36 @@ func TestRetentionPolicyEnforcementPartialFiles(t *testing.T) {
 	env.requireExist(t, "0000000100000001/000000010000000100000009.partial")
 	env.requireExist(t, "0000000100000001/0000000100000001000000A0.00000028.backup")
 	env.requireExist(t, "0000000100000001/00000001.history")
+}
+
+// vanishingDirFs behaves like object storage: a directory without files does
+// not exist.
+type vanishingDirFs struct {
+	afero.Fs
+}
+
+//nolint:ireturn // required by afero.Fs.
+func (f vanishingDirFs) Open(name string) (afero.File, error) {
+	entries, err := afero.ReadDir(f.Fs, name)
+	if err == nil && len(entries) == 0 {
+		return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrNotExist}
+	}
+
+	return f.Fs.Open(name)
+}
+
+func TestSetFirstRequiredOnMissingCluster(t *testing.T) {
+	env := newRetentionTestEnv()
+	env.applyRetentionPolicy(t, "000000010000000200000001")
+}
+
+func TestSetFirstRequiredOnDirectoryVanishing(t *testing.T) {
+	env := newRetentionTestEnv()
+	env.fs = vanishingDirFs{env.fs}
+	env.createFile(t, "0000000100000000/000000010000000000000001")
+
+	err := setFirstRequiredOnDirectory(t.Context(), env.fs,
+		path.Join(env.prefix, "0000000100000000"), "000000010000000100000007")
+	require.NoError(t, err)
+	env.requireNotExist(t, "0000000100000000/000000010000000000000001")
 }

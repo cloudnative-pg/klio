@@ -26,8 +26,8 @@ github.com/aws/aws-sdk-go-v2/credentials v1.22.4 h1:6Rp7yBt3lTAj+iUd/yw801BxSvGR
 github.com/aws/aws-sdk-go-v2/credentials v1.22.4/go.mod h1:lkJarCFXUNXgXTOEs0o8wcDIqghxG12PfEWDpYK+J04=
 github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.18 h1:EO6HztUE+Eb1D7BuVzv6wNrMJj3ccm/rmoOR4SAnkNI=
 github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.18/go.mod h1:Lo3Mxdfo5+gEjGmx1j6//AykL9/gbhB40ohfKHadpkY=
-github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.24 h1:7gs/ntk87/aYrRZfmYdVpMrG3jkTdZlcENhMWJVhLQo=
-github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.24/go.mod h1:DT7pRyHS24SrlDj313ItwzV36OYE0s9ISiMQFXm64fY=
+github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.43 h1:+q4e11TJIwqZyUshfYtl/TcFkxqVK4R0L58mCROGnzA=
+github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.43/go.mod h1:4n2Ttr3ajfh7S0xBs1foExOFkxkymqqxIJJCkq252Rg=
 github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.21 h1:lKknpd5Sy2+n/M8Ogx97MW3HtdwKK0hn68x+4/YRN+8=
 github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.21/go.mod h1:knhYXRBMZgZKqPHnbTFsskie8XXzaOJALp3foCVg3+I=
 github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.21 h1:MzPDouqYpOr9enHA/miPoj1b4I/IYkXWL4OJLxiTCdQ=
@@ -52,8 +52,8 @@ github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.4 h1:eo/bTlsfv0wiTbzv/rwOsdfp
 github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.4/go.mod h1:wNDxHK0RQ2FIs0hUz/DIJhMCb1KDpF1liHCyNRmH8Mo=
 github.com/aws/aws-sdk-go-v2/service/sts v1.57.4 h1:3PWB4geCKH5je7t6eKMlgn9vf060TF1cXgwLOG0ZM38=
 github.com/aws/aws-sdk-go-v2/service/sts v1.57.4/go.mod h1:vMXkj4VsxlRV9jLEYdL6CH01eBY25NgWTuPUCg8AISw=
-github.com/aws/smithy-go v1.33.0 h1:92u11Gd/NdJJXwCGXul0w0vdTGQoTcWzV1XtKWOZbCo=
-github.com/aws/smithy-go v1.33.0/go.mod h1:ETKfyR6YQKD5kMM7NCLBFaL1TuQ+X9hLTHdy8IM7JTg=
+github.com/aws/smithy-go v1.33.1 h1:7t53nRpRjJkUFvniULucl3/lo8y4YzUtge8NNShFFy0=
+github.com/aws/smithy-go v1.33.1/go.mod h1:ETKfyR6YQKD5kMM7NCLBFaL1TuQ+X9hLTHdy8IM7JTg=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
 github.com/brunoscheufler/aws-ecs-metadata-go v0.0.0-20221221133751-67e37ae746cd h1:C0dfBzAdNMqxokqWUysk2KTJSMmqvh9cNW1opdy5+0Q=
@@ -109,8 +109,8 @@ github.com/expr-lang/expr v1.17.8/go.mod h1:8/vRC7+7HBzESEqt5kKpYXxrxkr31SaO8r40
 github.com/fatih/color v1.13.0/go.mod h1:kLAiJbzzSOZDVNGyDpeOxJ47H46qBXwg5ILebYFFOfk=
 github.com/fatih/color v1.19.0 h1:Zp3PiM21/9Ld6FzSKyL5c/BULoe/ONr9KlbYVOfG8+w=
 github.com/fatih/color v1.19.0/go.mod h1:zNk67I0ZUT1bEGsSGyCZYZNrHuTkJJB+r6Q9VuMi0LE=
-github.com/fclairamb/afero-s3 v0.5.1 h1:r6/VWc/6RS1t/wLGl7+OtsT6QV6ntDpf2fme/sk6buA=
-github.com/fclairamb/afero-s3 v0.5.1/go.mod h1:b6nnYmxBAgak50OaJ9nKEqOVvr7l3qfhHJrAoI7cVKE=
+github.com/fcanovai/afero-s3 v0.0.0-20261229131726-2ef82cd5d265 h1:bazF5SfGYhNB5snaIkhfZZjroJ2OCmDBFDiNK53WIKw=
+github.com/fcanovai/afero-s3 v0.0.0-20261229131726-2ef82cd5d265/go.mod h1:Fk/dCCvmyP5MZgi3SrRnhSq05L8VJpipQB1/BQTUi6M=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
 github.com/frankban/quicktest v1.14.6 h1:7Xjx+VpznH+oBnejlPUj8oUpdxnVs4f8XU8WnHkI4W8=

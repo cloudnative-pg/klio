@@ -29,7 +29,6 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	aferoS3 "github.com/fclairamb/afero-s3"
 	"github.com/spf13/afero"
 
 	"github.com/cloudnative-pg/klio/core/internal/kopia"
@@ -64,7 +63,7 @@ func (b *s3Backend) Connect(ctx context.Context, directory string) (afero.Fs, er
 	}
 
 	return afero.NewBasePathFs(
-		aferoS3.NewFsFromClient(b.cfg.BucketName, client),
+		newS3Fs(b.cfg.BucketName, client),
 		path.Join(b.cfg.Prefix, directory),
 	), nil
 }
