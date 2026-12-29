@@ -42,9 +42,10 @@ spec:
               configuration.
             properties:
               clusterName:
-                description: ClusterName is the name of the PostgreSQL cluster we
-                  are connecting to
+                description: ClusterName identifies the cluster's backups and WAL
+                  archive.
                 minLength: 1
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
                 type: string
               containers:
                 description: |-

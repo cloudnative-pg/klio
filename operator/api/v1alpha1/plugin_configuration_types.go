@@ -81,9 +81,10 @@ type PluginConfigurationSpec struct {
 	// +kubebuilder:validation:Required
 	TLS PluginTLSConfiguration `json:"tls"`
 
-	// ClusterName is the name of the PostgreSQL cluster we are connecting to
+	// ClusterName identifies the cluster's backups and WAL archive.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._-]*$`
 	ClusterName string `json:"clusterName"`
 
 	// Pprof enables the pprof endpoint for performance profiling

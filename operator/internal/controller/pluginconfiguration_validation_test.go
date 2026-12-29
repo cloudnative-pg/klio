@@ -105,6 +105,49 @@ var _ = Describe("PluginConfiguration resource name validation", func() {
 	)
 })
 
+var _ = Describe("PluginConfiguration cluster name validation", func() {
+	admitted := func(name string) error {
+		pc := validPluginConfiguration()
+		pc.Spec.ClusterName = name
+
+		return k8sClient.Create(context.Background(), pc, client.DryRunAll)
+	}
+
+	DescribeTable("accepts a valid cluster name",
+		func(name string) {
+			Expect(admitted(name)).To(Succeed())
+		},
+		Entry("a namespace prefix", "production.my-cluster"),
+		Entry("uppercase letters and an underscore", "My_Cluster"),
+		Entry("a leading digit", "1cluster"),
+		Entry("consecutive dots", "team..db"),
+		Entry("a single character", "a"),
+		Entry("more than 50 characters", strings.Repeat("a", 51)),
+	)
+
+	DescribeTable("rejects an invalid cluster name",
+		func(name string) {
+			err := admitted(name)
+			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected an Invalid error, got %v", err)
+			Expect(err).To(MatchError(ContainSubstring("spec.clusterName")))
+		},
+		Entry("empty", ""),
+		Entry("the current directory", "."),
+		Entry("the parent directory", ".."),
+		Entry("a leading dot", ".cluster"),
+		Entry("a leading underscore", "_cluster"),
+		Entry("a leading hyphen", "-cluster"),
+		Entry("a non-ASCII initial letter", "équipe"),
+		Entry("a non-ASCII letter after the first character", "clusté"),
+		Entry("a non-ASCII number", "teamⅢ"),
+		Entry("a slash", "my/cluster"),
+		Entry("a percent sign", "my%cluster"),
+		Entry("a space", "my cluster"),
+		Entry("a single-token wildcard", "my*cluster"),
+		Entry("a multi-token wildcard", "my>cluster"),
+	)
+})
+
 var _ = Describe("PluginConfiguration retention validation", func() {
 	ctx := context.Background()
 

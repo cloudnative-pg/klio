@@ -22,9 +22,6 @@ package walserver
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"errors"
 	"io"
 	"testing"
@@ -32,8 +29,6 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
 	"github.com/cloudnative-pg/klio/core/internal/grpc"
@@ -59,11 +54,8 @@ type putStream struct {
 func startPut(t *testing.T, server *Implementation) *putStream {
 	t.Helper()
 
-	certificate := &x509.Certificate{Subject: pkix.Name{CommonName: "klio@cluster"}}
 	stream := &putStream{
-		ctx: peer.NewContext(t.Context(), &peer.Peer{AuthInfo: credentials.TLSInfo{
-			State: tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{certificate}}},
-		}}),
+		ctx:     testClusterContext(t.Context(), "cluster"),
 		blocks:  make(chan *grpc.PutRequest, 1),
 		flushed: make(chan uint64, 16),
 		done:    make(chan error, 1),

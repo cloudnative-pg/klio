@@ -78,10 +78,6 @@ func ValidateTierRetentionPolicy(p *grpc.TierRetentionPolicy) error {
 func (w *Implementation) SetRetentionPolicy(
 	ctx context.Context, request *grpc.SetRetentionPolicyRequest,
 ) (*grpc.SetRetentionPolicyResult, error) {
-	if err := repository.ValidatePathComponent(request.GetClusterName()); err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid cluster name: %v", err.Error())
-	}
-
 	if err := authorizeClusterName(ctx, request.GetClusterName()); err != nil {
 		return nil, err
 	}
@@ -137,10 +133,6 @@ func (w *Implementation) SetRetentionPolicy(
 func (w *Implementation) GetRetentionPolicy(
 	ctx context.Context, request *grpc.GetRetentionPolicyRequest,
 ) (*grpc.GetRetentionPolicyResult, error) {
-	if err := repository.ValidatePathComponent(request.GetClusterName()); err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid cluster name: %v", err.Error())
-	}
-
 	if err := authorizeClusterName(ctx, request.GetClusterName()); err != nil {
 		return nil, err
 	}
