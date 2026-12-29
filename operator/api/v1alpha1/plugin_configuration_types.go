@@ -248,6 +248,7 @@ type PluginConfigurationStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
+// +kubebuilder:validation:XValidation:rule="size(self.metadata.name) <= 50 && !self.metadata.name.contains('.')",message="metadata.name must be a DNS label of at most 50 characters so that the TLS volume names are valid"
 
 // PluginConfiguration is the Schema for the client configuration API.
 type PluginConfiguration struct {

@@ -3523,6 +3523,10 @@ spec:
         - metadata
         - spec
         type: object
+        x-kubernetes-validations:
+        - message: metadata.name must be a DNS label of at most 50 characters so that
+            the TLS volume names are valid
+          rule: size(self.metadata.name) <= 50 && !self.metadata.name.contains('.')
     served: true
     storage: true
     subresources:
