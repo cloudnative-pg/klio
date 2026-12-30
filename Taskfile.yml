@@ -155,7 +155,7 @@ tasks:
         GITHUB_REF= dagger -s call
         -m github.com/cloudnative-pg/daggerverse/protoc-gen-go-grpc@${DAGGER_PROTOC_GEN_GO_GRPC_SHA}
         run --source . --go-opt module=github.com/cloudnative-pg/klio/core/internal/grpc
-        --go-grpcopt module=github.com/cloudnative-pg/klio/core/internal/grpc --proto-path proto -o internal/grpc/
+        --go-grpc-opt module=github.com/cloudnative-pg/klio/core/internal/grpc --proto-path proto -o internal/grpc/
     sources:
       - proto/**/*.proto
 
@@ -543,7 +543,7 @@ tasks:
       - for: [amd64, arm64]
         cmd: >
           GITHUB_REF= dagger -s call -m github.com/cloudnative-pg/daggerverse/go-licenses@${DAGGER_GO_LICENSES_SHA}
-          go-licenses --source {{ .SOURCE }} --env GOARCH={{ .ITEM }} --env CGO_ENABLED=0
+          go-licenses --source {{ .SOURCE }} --env-vars GOARCH={{ .ITEM }} --env-vars CGO_ENABLED=0
           --args "save" --args "{{ .PACKAGES }}" --args "--save_path=/licenses/{{ .DEST }}"
           --args "--ignore=github.com/cloudnative-pg/klio"
           directory --path /licenses export --path licenses
