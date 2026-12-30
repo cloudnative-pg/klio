@@ -34,18 +34,20 @@ import (
 	klioGRPC "github.com/cloudnative-pg/klio/core/internal/grpc"
 )
 
-// GetWALStreaming get a WAL from a remote connection.
-func (c *Connection) GetWALStreaming(ctx context.Context, walName string, out io.Writer) error { //nolint:cyclop
+// GetWALStreaming get a WAL from a remote connection. It returns the number of
+// bytes received: for a partial WAL file, that excludes the zeros padding it
+// to the segment size.
+func (c *Connection) GetWALStreaming(ctx context.Context, walName string, out io.Writer) (int, error) { //nolint:cyclop
 	client, err := c.Get(ctx, &klioGRPC.GetRequest{
 		ClusterName: c.clientConfig.ClusterName,
 		WalName:     walName,
 	})
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return klioclient.ErrMissingWALFile
+			return 0, klioclient.ErrMissingWALFile
 		}
 
-		return fmt.Errorf("while starting downloading a WAL file: %w", err)
+		return 0, fmt.Errorf("while starting downloading a WAL file: %w", err)
 	}
 
 	var expectedSize, writtenBytes int
@@ -57,29 +59,29 @@ func (c *Connection) GetWALStreaming(ctx context.Context, walName string, out io
 
 		if err != nil {
 			if status.Code(err) == codes.NotFound {
-				return klioclient.ErrMissingWALFile
+				return writtenBytes, klioclient.ErrMissingWALFile
 			}
 
 			if writtenBytes > 0 {
-				return klioclient.IncompleteTransmissionError{
+				return writtenBytes, klioclient.IncompleteTransmissionError{
 					Inner:        err,
 					WrittenBytes: writtenBytes,
 				}
 			}
 
-			return fmt.Errorf("while receiving a WAL file block: %w", err)
+			return writtenBytes, fmt.Errorf("while receiving a WAL file block: %w", err)
 		}
 
 		if expectedSize == 0 {
 			expectedSize, err = safecast.Convert[int](result.GetSegmentSize())
 			if err != nil {
-				return fmt.Errorf("while converting segment size: %w", err)
+				return writtenBytes, fmt.Errorf("while converting segment size: %w", err)
 			}
 		}
 
 		b, err := out.Write(result.GetWalBlock())
 		if err != nil {
-			return fmt.Errorf("while writing WAL file: %w", err)
+			return writtenBytes, fmt.Errorf("while writing WAL file: %w", err)
 		}
 
 		writtenBytes += b
@@ -88,11 +90,11 @@ func (c *Connection) GetWALStreaming(ctx context.Context, walName string, out io
 	// If this is a partial WAL, we pad it until the target WAL size is reached
 	if strings.HasSuffix(walName, ".partial") && expectedSize > writtenBytes {
 		if err := c.padWithZeros(out, expectedSize-writtenBytes); err != nil {
-			return err
+			return writtenBytes, err
 		}
 	}
 
-	return nil
+	return writtenBytes, nil
 }
 
 func (c *Connection) padWithZeros(out io.Writer, zeroBytesToWrite int) error {
