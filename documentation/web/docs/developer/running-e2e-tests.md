@@ -166,6 +166,11 @@ The E2E tests are located in `operator/test/e2e/` and include:
   compression test; also asserts that the read-only (tier2-only)
   recovery Server gets the unified `klio` PVC/mount, same as a tier1
   server
+- **`tier2_gcs_recovery_test.go`** - Recovery from a tier2 stored on
+  Google Cloud Storage: relays a base backup and its WAL files to a GCS
+  emulator and recovers a cluster reading tier2 only. The `Server`
+  resource cannot configure GCS yet, so the test enables it through the
+  pod template (`RecoverClusterFromTier2OnGCS`)
 - **`retention_test.go`** - Combined tier1/tier2 retention tests:
    - `LatestRetention`: with `latest: 1` on tier1 and `latest: 2` on tier2,
     verifies both tiers converge to their configured backup count and
