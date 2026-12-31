@@ -195,8 +195,9 @@ config file `kopia` is handed:
 - **Server** — `ConnectRemote` (`kopia repository connect server`,
   `core/internal/kopia/remote.go`), used by `ConnectTier1`/`ConnectTier2`
   (`core/internal/client/klioclient/kopia/kopia.go`).
-- **Direct** — `ConnectS3`/`ConnectFileSystem`, used by `FromKopiaConfig`
-  and the raw `kopia.Client{ConfigFile: ...}` held by the backup consumer.
+- **Direct** — `ConnectS3`/`ConnectGCS`/`ConnectFileSystem`, used by
+  `FromKopiaConfig` and the raw `kopia.Client{ConfigFile: ...}` held by the
+  backup consumer.
 
 **Always route mutations through the server.** It caches manifests, so a
 direct write leaves its view stale until refreshed — a recurring source of
