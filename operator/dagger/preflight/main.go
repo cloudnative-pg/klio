@@ -93,8 +93,8 @@ type check struct {
 	Name string `json:"name"`
 }
 
-// Artifacts is the output of a Preflight run.
-type Artifacts struct {
+// Report is the output of a Preflight run.
+type Report struct {
 	// Directory holds the raw Preflight artifacts (a results.json per
 	// architecture).
 	Directory *dagger.Directory
@@ -109,7 +109,7 @@ func (m *Preflight) CheckContainer(
 	// the registry hosting the image under test.
 	// +optional
 	dockerConfig *dagger.Secret,
-) *Artifacts {
+) *Report {
 	ctr := m.Container
 	if dockerConfig != nil {
 		ctr = ctr.
@@ -124,7 +124,7 @@ func (m *Preflight) CheckContainer(
 		UseEntrypoint: true,
 	})
 
-	return &Artifacts{
+	return &Report{
 		Directory: ctr.Directory(artifactsPath),
 	}
 }
@@ -132,11 +132,11 @@ func (m *Preflight) CheckContainer(
 // Verdict gates a directory of Preflight artifacts produced by a run performed
 // outside the engine — in practice a `preflight check operator` run against a
 // live OpenShift cluster, which the engine cannot reach (see the
-// olm:preflight-operator Task). It delegates to Artifacts.Verdict so the
+// olm:preflight-operator Task). It delegates to Report.Verdict so the
 // host-side operator check is evaluated exactly like CheckContainer's in-engine
 // run.
 func (m *Preflight) Verdict(ctx context.Context, artifacts *dagger.Directory) (string, error) {
-	return (&Artifacts{Directory: artifacts}).Verdict(ctx)
+	return (&Report{Directory: artifacts}).Verdict(ctx)
 }
 
 // Verdict reads every results.json in the artifacts directory in-engine and
@@ -145,7 +145,7 @@ func (m *Preflight) Verdict(ctx context.Context, artifacts *dagger.Directory) (s
 // pulled). Preflight exits zero even when checks fail, so this turns a failing
 // result into a non-zero exit; the summary is carried inside the error on
 // failure, since Dagger drops a function's return value when it also errors.
-func (a *Artifacts) Verdict(ctx context.Context) (string, error) {
+func (a *Report) Verdict(ctx context.Context) (string, error) {
 	paths, err := a.Directory.Glob(ctx, "**/results.json")
 	if err != nil {
 		return "", err
