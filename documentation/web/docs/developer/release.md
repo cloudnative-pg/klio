@@ -50,7 +50,7 @@ Before merging the release pull request:
 
    <!-- x-release-please-start-version -->
    ```sh
-   VERSION=0.1.2
+   VERSION=0.2.0
    docker run --rm \
      --user "$(id -u):$(id -g)" \
      -e HOME=/tmp -e VERSION="$VERSION" \
@@ -121,7 +121,7 @@ released version:
 
 <!-- x-release-please-start-version -->
 ```sh
-TAG=v0.1.2
+TAG=v0.2.0
 SHA=$(gh api "repos/cloudnative-pg/klio/commits/$TAG" --jq .sha)
 gh run list --repo cloudnative-pg/klio --workflow release-publish.yml \
   --event release --commit "$SHA"
