@@ -64,8 +64,8 @@ github.com/cloudnative-pg/barman-cloud v0.7.0 h1:F6U2qNzucaHss4pZbznOZ1ZdVVubRgp
 github.com/cloudnative-pg/barman-cloud v0.7.0/go.mod h1:PVldcjsh/1VCS18Ka7w0dqXEx6tAyXzW+BnuvYLaulY=
 github.com/cloudnative-pg/cloudnative-pg v1.31.0 h1:d5aFyYKl+64qkij7MYSU1JyWTGMMjjlQOY3rsaH+Wd4=
 github.com/cloudnative-pg/cloudnative-pg v1.31.0/go.mod h1:Si3hizQDlSGrfLci1HXmRG1G9OuWafbRWT29qPRX85o=
-github.com/cloudnative-pg/cloudnative-pg/tests v0.0.0-20261228123727-2a11e517e49d h1:R0520EkCIotgAvilmmWXUkKL59LiAQPEfd/Y22w2WAI=
-github.com/cloudnative-pg/cloudnative-pg/tests v0.0.0-20261228123727-2a11e517e49d/go.mod h1:ZOOZhtw6VeIR6hyaomZIlLDErvfBJKB3VctTSHXMGAo=
+github.com/cloudnative-pg/cloudnative-pg/tests v0.0.0-20261231023112-984ce213d0dd h1:BCvCDdT0hENwLPO2x0SFg3rnOnqnlJiA0nVamToBsnM=
+github.com/cloudnative-pg/cloudnative-pg/tests v0.0.0-20261231023112-984ce213d0dd/go.mod h1:C8WV132rDnx//GkWX2vS6orJMGzSNfjPUjmRNkutMUI=
 github.com/cloudnative-pg/cnpg-i v0.6.0 h1:LA//DLkFOLIjU0ASOpFkydZhGir9IAIDfgSsTTX9IpU=
 github.com/cloudnative-pg/cnpg-i v0.6.0/go.mod h1:4kcpLAj+feMTnh0TVadXRASdVnEhBytNSm/BvktLgmI=
 github.com/cloudnative-pg/cnpg-i-machinery v0.4.2 h1:0reS9MtyLYINHXQ/MfxJ9jp39hhBf8e3Qdj+T5Nsq6I=
