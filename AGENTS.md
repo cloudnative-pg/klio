@@ -283,6 +283,32 @@ exists today; this is a guardrail for the future). Pick identity by use:
   another backup's snapshot with it. Retry on a concurrent rewrite by
   re-listing (`DeleteBackup`; reused by the sweeper's `sweepCluster`).
 
+### Tier 2 backends
+
+Everything that depends on where tier 2 is stored is behind
+`tier2.Backend` (`core/internal/tier2/backend.go`): one implementation for
+S3 and one for Google Cloud Storage, chosen by `Tier2Config.Backend()`, which
+refuses a configuration enabling both.
+
+- The WAL repository reaches GCS through Klio's own afero filesystem,
+  `core/internal/tier2/gcsfs`. afero's `gcsfs` is not used: with the current
+  Google client it cannot create a file with the flags the WAL repository
+  uses, and it is not safe for concurrent use. The package documentation
+  lists the object store semantics the WAL repository has to live with
+  (a file is stored when it is closed, there are no directories).
+- The repository unit tests in `core/internal/repository` run on every
+  filesystem returned by `testFilesystems()`: write new tests the same way.
+- Both the Google client and Kopia read `STORAGE_EMULATOR_HOST`, which is how
+  the tests point them to an emulator (fake-gcs-server). The emulator must be
+  told the host name the clients use (its public host), or the downloads
+  fail.
+- The `Server` resource cannot configure GCS yet. Until it does, the e2e
+  test enables it through the pod template
+  (`GetServerWithTier2OnGCSObject` in
+  `operator/test/utils/templates/klio/klio.go`), which copies the tier 2
+  settings the operator emits for S3 (`server_envbuilder.go`): update it if
+  those change.
+
 ### Dagger caching issues
 
 When running e2e tests, Dagger may cache Helm repo indexes. If a new version of
