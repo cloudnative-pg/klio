@@ -88,9 +88,9 @@ func newEncryptionFiles(opts EncryptionOptions) kliov1alpha1.EncryptionFiles {
 	}
 }
 
-// BuildTier2Configuration creates a Tier2Configuration from S3 options and
+// BuildTier2S3Configuration creates a Tier2Configuration from S3 options and
 // encryption options.
-func BuildTier2Configuration(
+func BuildTier2S3Configuration(
 	s3Opts Tier2S3Options,
 	encOpts EncryptionOptions,
 ) kliov1alpha1.Tier2Configuration {
@@ -289,8 +289,9 @@ func GetPluginConfigurationObject(
 	}
 }
 
-// ServerWithTier2TemplateOptions are the options needed to create a Klio server with tier2.
-type ServerWithTier2TemplateOptions struct {
+// ServerWithTier2OnS3TemplateOptions are the options needed to create a Klio server
+// with a tier2 stored on S3.
+type ServerWithTier2OnS3TemplateOptions struct {
 	ServerTemplateOptions
 
 	// Tier2Encryption contains the tier2 encryption key and identity file options.
@@ -299,32 +300,32 @@ type ServerWithTier2TemplateOptions struct {
 	S3 Tier2S3Options
 }
 
-// GetServerWithTier2Object returns a Klio server Object with tier1 and tier2 configuration.
-func GetServerWithTier2Object(
+// GetServerWithTier2OnS3Object returns a Klio server Object with tier1 and a tier2 stored on S3.
+func GetServerWithTier2OnS3Object(
 	name,
 	namespace string,
-	opts ServerWithTier2TemplateOptions,
+	opts ServerWithTier2OnS3TemplateOptions,
 ) *kliov1alpha1.Server {
 	// GetServerObject already includes tier1 and the unified storage PVC
 	server := GetServerObject(name, namespace, opts.ServerTemplateOptions)
 
 	// Add tier2 configuration
-	tier2Config := BuildTier2Configuration(opts.S3, opts.Tier2Encryption)
+	tier2Config := BuildTier2S3Configuration(opts.S3, opts.Tier2Encryption)
 	server.Spec.Tier2 = &tier2Config
 
 	return server
 }
 
-// GetReadOnlyTier2ServerObject returns a read-only Klio server Object with only tier2 configuration.
+// GetReadOnlyTier2OnS3ServerObject returns a read-only Klio server Object with only a tier2 stored on S3.
 // This server does not have tier1, only tier2 for recovery purposes.
-func GetReadOnlyTier2ServerObject(
+func GetReadOnlyTier2OnS3ServerObject(
 	name,
 	namespace string,
-	opts ServerWithTier2TemplateOptions,
+	opts ServerWithTier2OnS3TemplateOptions,
 ) *kliov1alpha1.Server {
 	server := newBaseServer(name, namespace, opts.ServerTemplateOptions)
 	server.Spec.Mode = kliov1alpha1.ModeReadOnly
-	tier2Config := BuildTier2Configuration(opts.S3, opts.Tier2Encryption)
+	tier2Config := BuildTier2S3Configuration(opts.S3, opts.Tier2Encryption)
 	server.Spec.Tier2 = &tier2Config
 
 	return server

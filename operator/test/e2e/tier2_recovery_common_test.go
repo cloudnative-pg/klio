@@ -27,7 +27,6 @@ import (
 	certmanagerv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	cnpgv1 "github.com/cloudnative-pg/api/pkg/api/v1"
 	appsv1 "k8s.io/api/apps/v1"
-	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	k8swait "k8s.io/apimachinery/pkg/util/wait"
 	"sigs.k8s.io/e2e-framework/klient/k8s/resources"
@@ -41,7 +40,6 @@ import (
 	"github.com/cloudnative-pg/klio/operator/test/utils/templates/certificates"
 	"github.com/cloudnative-pg/klio/operator/test/utils/templates/cnpg"
 	"github.com/cloudnative-pg/klio/operator/test/utils/templates/klio"
-	"github.com/cloudnative-pg/klio/operator/test/utils/templates/rustfs"
 	"github.com/cloudnative-pg/klio/operator/test/utils/templates/secrets"
 )
 
@@ -72,12 +70,6 @@ const (
 	tier2SourceClientCertName       = tier2SourceClusterName + "-client"
 	tier2RestoredClientCertName     = tier2RestoredClusterName + "-client"
 
-	// Tier2 test RustFS resource names.
-	tier2RustfsResourceName        = "rustfs"
-	tier2RustfsSecretName          = tier2RustfsResourceName + "-secret"
-	tier2RustfsConfigMapName       = tier2RustfsResourceName + "-config"
-	tier2RustfsCreateBucketJobName = tier2RustfsResourceName
-
 	// Tier2 test secret names.
 	tier2EncryptionSecretName = "encryption"
 	tier2EncryptionPassword   = "testencryptionpassword123"
@@ -88,9 +80,6 @@ const (
 
 	// Tier2 test backup names.
 	tier2BackupName = "test-backup"
-
-	// Tier2 S3 configuration.
-	tier2S3Prefix = "tier2"
 )
 
 // checkTier2ReplicationComplete checks if tier2 replication is complete by
@@ -106,6 +95,42 @@ func checkTier2ReplicationComplete(
 	podName := serverName + "-klio-0"
 
 	return klioConditions.Tier2BackupCountEquals(r, namespace, podName, serverContainerName, expectedBackupCount)
+}
+
+// waitForTier2Backups waits for exactly expectedBackupCount backups of the
+// source cluster to be relayed to tier2, and for the klio-plugin sidecar of
+// its primary to list them as present in tier2.
+func waitForTier2Backups(
+	r *resources.Resources,
+	namespace string,
+	serverName string,
+	sourcePrimaryPodName string,
+	expectedBackupCount int,
+) error {
+	err := wait.For(
+		checkTier2ReplicationComplete(r, namespace, serverName, expectedBackupCount),
+		wait.WithTimeout(5*time.Minute),
+		wait.WithInterval(10*time.Second),
+	)
+	if err != nil {
+		return fmt.Errorf("tier2 replication not complete: %w", err)
+	}
+
+	// The check above reads the tier2 repository directly. Clients go
+	// through the tier2 Kopia server instead, which only lists the relayed
+	// backups once its cache has been refreshed after the relay.
+	err = wait.For(
+		klioConditions.ClientTier2BackupCountEquals(
+			r, namespace, sourcePrimaryPodName, cnpgi.KlioPluginContainerName,
+			klioClientConfigPath, expectedBackupCount),
+		wait.WithTimeout(2*time.Minute),
+		wait.WithInterval(10*time.Second),
+	)
+	if err != nil {
+		return fmt.Errorf("tier2 backups not listed by the source cluster client: %w", err)
+	}
+
+	return nil
 }
 
 // tier2RecoveryServerResources holds resources needed for a tier2 recovery server.
@@ -133,29 +158,9 @@ func deployTier2RecoveryServer(
 	expectedBackupCount int,
 	resources *tier2RecoveryServerResources,
 ) error {
-	// Wait for tier2 replication to complete (3 snapshots per backup in
-	// tier2 storage).
-	err := wait.For(
-		checkTier2ReplicationComplete(r, namespace, sourceServerName, expectedBackupCount),
-		wait.WithTimeout(5*time.Minute),
-		wait.WithInterval(10*time.Second),
-	)
+	err := waitForTier2Backups(r, namespace, sourceServerName, sourcePrimaryPodName, expectedBackupCount)
 	if err != nil {
-		return fmt.Errorf("tier2 replication not complete: %w", err)
-	}
-
-	// The check above reads the tier2 repository directly. Clients go
-	// through the tier2 Kopia server instead, which only lists the relayed
-	// backups once its cache has been refreshed after the relay.
-	err = wait.For(
-		klioConditions.ClientTier2BackupCountEquals(
-			r, namespace, sourcePrimaryPodName, cnpgi.KlioPluginContainerName,
-			klioClientConfigPath, expectedBackupCount),
-		wait.WithTimeout(2*time.Minute),
-		wait.WithInterval(10*time.Second),
-	)
-	if err != nil {
-		return fmt.Errorf("tier2 backups not listed by the source cluster client: %w", err)
+		return err
 	}
 
 	// Now create second Klio Server after backup has reached tier2
@@ -284,50 +289,94 @@ func checkRecoveryServerHasKlioPVCAndMount(
 	return nil
 }
 
-// tier2ScenarioResources contains all resources created by buildTier2ScenarioResources.
+// newTier2RecoveryServerResources creates the certificates, the issuer and the
+// plugin configuration of a second, read-only Klio server: the one a recovery
+// cluster reads tier2 through. The caller sets RecoveryServer, as which
+// storage it points to depends on the backend of tier2.
+func newTier2RecoveryServerResources(
+	namespace string,
+	issuer *certmanagerv1.Issuer,
+) *tier2RecoveryServerResources {
+	caCertificate := certificates.GetCACertificateObject(tier2RecoveryServerCACertName, namespace, issuer)
+	caIssuer := certificates.GetCAIssuerObject(tier2RecoveryServerCAIssuerName, namespace,
+		caCertificate.Spec.SecretName)
+	serverCertificate := certificates.GetCertificateObject(
+		tier2RecoveryServerCertName, namespace, []string{tier2KlioReadOnlyServerName}, caIssuer)
+	userCertificate := certificates.GetUserCertificateObject(
+		tier2RestoredClientCertName, namespace, tier2SourceClientCertName+"@"+tier2SourceClusterName,
+		caIssuer)
+
+	return &tier2RecoveryServerResources{
+		RecoveryServerCertificate:   serverCertificate,
+		RecoveryServerCACertificate: caCertificate,
+		RecoveryServerCAIssuer:      caIssuer,
+		RecoveryUserCertificate:     userCertificate,
+		PluginConfigurationRecovery: newTier2RecoveryPluginConfig(
+			namespace, serverCertificate, caCertificate, userCertificate),
+	}
+}
+
+// newTier2RecoveryPluginConfig creates the plugin configuration of the
+// recovery cluster. It is read-only, and so it knows no tier1: the cluster
+// reads tier2 only, through the server the certificates belong to.
+func newTier2RecoveryPluginConfig(
+	namespace string,
+	serverCertificate *certmanagerv1.Certificate,
+	serverCACertificate *certmanagerv1.Certificate,
+	clientCertificate *certmanagerv1.Certificate,
+) *kliov1alpha1.PluginConfiguration {
+	return klio.GetPluginConfigurationObject(
+		tier2RecoveryPluginConfigName,
+		namespace,
+		klio.PluginConfigurationTemplateOptions{
+			ServerCertificate:   serverCertificate,
+			ServerCACertificate: serverCACertificate,
+			ClientCertificate:   clientCertificate,
+			ClusterName:         tier2SourceClusterName,
+			EnableTier2Backup:   false,
+			EnableTier2Recovery: true,
+			Mode:                kliov1alpha1.ModeReadOnly,
+		},
+	)
+}
+
+// tier2ScenarioResources contains the resources created by
+// buildTier2ScenarioResources: the ones every tier2 recovery scenario needs,
+// whatever the storage backend of tier2 is.
+//
+// The storage, the Klio server relaying to it and the way the recovery
+// cluster reads tier2 depend on the backend, and the scenario of each backend
+// creates them.
 type tier2ScenarioResources struct {
 	// Common resources
 	Namespace *corev1.Namespace
 	Issuer    *certmanagerv1.Issuer
 
-	// RustFS infrastructure
-	RustfsSecret          *corev1.Secret
-	RustfsConfigMap       *corev1.ConfigMap
-	RustfsCertificate     *certmanagerv1.Certificate
-	RustfsService         *corev1.Service
-	RustfsDeployment      *appsv1.Deployment
-	RustfsCreateBucketJob *batchv1.Job
-
-	// Klio Server with tier2
+	// Certificates and secrets of the Klio server
 	ServerCertificate *certmanagerv1.Certificate
 	CACertificate     *certmanagerv1.Certificate
 	CAIssuer          *certmanagerv1.Issuer
 	UserCertificate   *certmanagerv1.Certificate
 	EncryptionSecret  *corev1.Secret
 	IdentitySecret    *corev1.Secret
-	KlioServer        *kliov1alpha1.Server
+
+	// Encryption refers to the secrets above. It is the same for tier1 and
+	// tier2, and for every server reading them.
+	Encryption klio.EncryptionOptions
 
 	// Source cluster
 	CNPGCluster                   *cnpgv1.Cluster
 	KlioPluginConfigurationSource *kliov1alpha1.PluginConfiguration
-
-	// Recovery resources (created after tier2 replication)
-	RecoveryServerCertificate       *certmanagerv1.Certificate
-	RecoveryServerCACertificate     *certmanagerv1.Certificate
-	RecoveryServerCAIssuer          *certmanagerv1.Issuer
-	RecoveryUserCertificate         *certmanagerv1.Certificate
-	RecoveryServer                  *kliov1alpha1.Server
-	KlioPluginConfigurationRecovery *kliov1alpha1.PluginConfiguration
 
 	// Test resources
 	Backup          *cnpgv1.Backup
 	RecoveryCluster *cnpgv1.Cluster
 }
 
-// buildTier2ScenarioResources creates all resources needed for tier2 recovery testing.
-// This function is shared between tier2 recovery and tier2 PITR tests.
-//
-//nolint:funlen
+// buildTier2ScenarioResources creates the resources of a tier2 recovery
+// scenario that do not depend on the storage backend of tier2.
+// It is shared by the tier2 recovery tests of every backend and by the tier2
+// PITR test.
 func buildTier2ScenarioResources(namespace string, instances int) *tier2ScenarioResources {
 	// Namespace
 	namespaceObj := &corev1.Namespace{
@@ -336,15 +385,6 @@ func buildTier2ScenarioResources(namespace string, instances int) *tier2Scenario
 
 	// Issuer for all certificates
 	issuer := certificates.GetSelfSignedIssuerObject(tier2SelfSignedIssuerName, namespace)
-
-	// RustFS infrastructure
-	rustfsSecretObj := rustfs.GetRustFSSecret(tier2RustfsSecretName, namespace)
-	rustfsConfigMapObj := rustfs.GetRustFSConfigMap(tier2RustfsConfigMapName, namespace)
-	rustfsCertificate := rustfs.GetRustFSCertificate(tier2RustfsResourceName, namespace, issuer)
-	rustfsService := rustfs.GetRustFSService(tier2RustfsResourceName, namespace)
-	rustfsDeployment := rustfs.GetRustFSDeployment(tier2RustfsResourceName, namespace)
-	rustfsCreateBucketJob := rustfs.GetRustFSCreateBucketJob(
-		tier2RustfsCreateBucketJobName, namespace, rustfs.RustFSBucketName)
 
 	// Klio Server certificates and secrets
 	caCertificate := certificates.GetCACertificateObject(tier2CACertificateName, namespace, issuer)
@@ -356,36 +396,12 @@ func buildTier2ScenarioResources(namespace string, instances int) *tier2Scenario
 
 	// Encryption secret (MUST be same for tier1 and tier2)
 	ageSecrets := secrets.GetKlioAgeEncryptionSecrets(tier2EncryptionSecretName, namespace, tier2EncryptionPassword)
-
-	// Klio Server with tier2
 	encOpts := klio.EncryptionOptions{
 		EncryptionKeySecretName: ageSecrets.EncryptionKeySecret.Name,
 		EncryptionKeyFileName:   "encryption-key.age",
 		IdentitySecretName:      ageSecrets.IdentitySecret.Name,
 		IdentityFileName:        "identity.txt",
 	}
-
-	klioServer := klio.GetServerWithTier2Object(
-		tier2KlioServerName,
-		namespace,
-		klio.ServerWithTier2TemplateOptions{
-			Image:              testCfg.ServerImage,
-			StorageClass:       testCfg.StorageClass,
-			TLSSecretName:      serverCertificate.Spec.SecretName,
-			ClientCASecretName: caCertificate.Spec.SecretName,
-			Encryption:         encOpts,
-			Tier2Encryption:    encOpts, // Same encryption key for tier1 and tier2
-			S3: klio.Tier2S3Options{
-				S3BucketName:          rustfs.RustFSBucketName,
-				S3Prefix:              tier2S3Prefix,
-				S3Endpoint:            rustfs.GetRustFSEndpoint(tier2RustfsResourceName, namespace),
-				S3Region:              rustfs.RustFSRegion,
-				S3AccessKeySecretName: rustfsSecretObj.Name,
-				S3SecretKeySecretName: rustfsSecretObj.Name,
-				S3CABundleSecretName:  rustfsCertificate.Spec.SecretName,
-			},
-		},
-	)
 
 	// Source CNPG cluster
 	cnpgCluster := cnpg.GetCnpgClusterObject(
@@ -410,56 +426,8 @@ func buildTier2ScenarioResources(namespace string, instances int) *tier2Scenario
 	// Backup
 	backup := cnpg.GetCnpgBackupObject(tier2BackupName, namespace, cnpgv1.DefaultBackupTarget, cnpgCluster)
 
-	// Second Klio Server (to be created after tier2 replication)
-	recoveryServerCACertificate := certificates.GetCACertificateObject(tier2RecoveryServerCACertName, namespace, issuer)
-	recoveryServerCAIssuer := certificates.GetCAIssuerObject(tier2RecoveryServerCAIssuerName, namespace,
-		recoveryServerCACertificate.Spec.SecretName)
-	recoveryServerCertificate := certificates.GetCertificateObject(
-		tier2RecoveryServerCertName, namespace, []string{tier2KlioReadOnlyServerName}, recoveryServerCAIssuer)
-	recoveryUserCertificate := certificates.GetUserCertificateObject(
-		tier2RestoredClientCertName, namespace, tier2SourceClientCertName+"@"+tier2SourceClusterName,
-		recoveryServerCAIssuer)
-
-	recoveryServer := klio.GetReadOnlyTier2ServerObject(
-		tier2KlioReadOnlyServerName,
-		namespace,
-		klio.ServerWithTier2TemplateOptions{
-			ServerTemplateOptions: klio.ServerTemplateOptions{
-				Image:              testCfg.ServerImage,
-				StorageClass:       testCfg.StorageClass,
-				TLSSecretName:      recoveryServerCertificate.Spec.SecretName,
-				ClientCASecretName: recoveryServerCACertificate.Spec.SecretName,
-				Encryption:         encOpts, // SAME as first server
-			},
-			Tier2Encryption: encOpts, // SAME as first server
-			S3: klio.Tier2S3Options{
-				S3BucketName:          rustfs.RustFSBucketName,
-				S3Prefix:              tier2S3Prefix, // SAME as first server
-				S3Endpoint:            rustfs.GetRustFSEndpoint(tier2RustfsResourceName, namespace),
-				S3Region:              rustfs.RustFSRegion,
-				S3AccessKeySecretName: rustfsSecretObj.Name,
-				S3SecretKeySecretName: rustfsSecretObj.Name,
-				S3CABundleSecretName:  rustfsCertificate.Spec.SecretName,
-			},
-		},
-	)
-
-	// Plugin configuration for recovery cluster (with tier2 recovery enabled)
-	klioPluginConfigurationRecovery := klio.GetPluginConfigurationObject(
-		tier2RecoveryPluginConfigName,
-		namespace,
-		klio.PluginConfigurationTemplateOptions{
-			ServerCertificate:   recoveryServerCertificate,
-			ServerCACertificate: recoveryServerCACertificate,
-			ClientCertificate:   recoveryUserCertificate,
-			ClusterName:         tier2SourceClusterName,
-			EnableTier2Backup:   false,
-			EnableTier2Recovery: true,
-			Mode:                kliov1alpha1.ModeReadOnly,
-		},
-	)
-
-	// Recovery cluster configuration
+	// Recovery cluster configuration: it reads the plugin configuration the
+	// scenario of each backend creates, under tier2RecoveryPluginConfigName
 	recoveryCluster := cnpgCluster.DeepCopy()
 	recoveryCluster.Name = tier2RestoredClusterName
 	recoveryCluster.Spec.ExternalClusters = []cnpgv1.ExternalCluster{{
@@ -468,7 +436,7 @@ func buildTier2ScenarioResources(namespace string, instances int) *tier2Scenario
 			Name:    "klio.cnpg.io",
 			Enabled: new(true),
 			Parameters: map[string]string{
-				klioconfig.PluginConfigurationRefParam: klioPluginConfigurationRecovery.Name,
+				klioconfig.PluginConfigurationRefParam: tier2RecoveryPluginConfigName,
 			},
 		},
 	}}
@@ -480,30 +448,18 @@ func buildTier2ScenarioResources(namespace string, instances int) *tier2Scenario
 	recoveryCluster.Spec.Plugins = []cnpgv1.PluginConfiguration{}
 
 	return &tier2ScenarioResources{
-		Namespace:                       namespaceObj,
-		Issuer:                          issuer,
-		RustfsSecret:                    rustfsSecretObj,
-		RustfsConfigMap:                 rustfsConfigMapObj,
-		RustfsCertificate:               rustfsCertificate,
-		RustfsService:                   rustfsService,
-		RustfsDeployment:                rustfsDeployment,
-		RustfsCreateBucketJob:           rustfsCreateBucketJob,
-		ServerCertificate:               serverCertificate,
-		CACertificate:                   caCertificate,
-		CAIssuer:                        caIssuer,
-		UserCertificate:                 userCertificate,
-		EncryptionSecret:                ageSecrets.EncryptionKeySecret,
-		IdentitySecret:                  ageSecrets.IdentitySecret,
-		KlioServer:                      klioServer,
-		CNPGCluster:                     cnpgCluster,
-		KlioPluginConfigurationSource:   klioPluginConfigurationSource,
-		RecoveryServerCertificate:       recoveryServerCertificate,
-		RecoveryServerCACertificate:     recoveryServerCACertificate,
-		RecoveryServerCAIssuer:          recoveryServerCAIssuer,
-		RecoveryUserCertificate:         recoveryUserCertificate,
-		RecoveryServer:                  recoveryServer,
-		KlioPluginConfigurationRecovery: klioPluginConfigurationRecovery,
-		Backup:                          backup,
-		RecoveryCluster:                 recoveryCluster,
+		Namespace:                     namespaceObj,
+		Issuer:                        issuer,
+		ServerCertificate:             serverCertificate,
+		CACertificate:                 caCertificate,
+		CAIssuer:                      caIssuer,
+		UserCertificate:               userCertificate,
+		EncryptionSecret:              ageSecrets.EncryptionKeySecret,
+		IdentitySecret:                ageSecrets.IdentitySecret,
+		Encryption:                    encOpts,
+		CNPGCluster:                   cnpgCluster,
+		KlioPluginConfigurationSource: klioPluginConfigurationSource,
+		Backup:                        backup,
+		RecoveryCluster:               recoveryCluster,
 	}
 }

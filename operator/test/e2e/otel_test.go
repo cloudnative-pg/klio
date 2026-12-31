@@ -162,10 +162,10 @@ func newOTELMetricsScenario(namespace string) *otelMetricsScenario {
 		IdentityFileName:        "identity.txt",
 	}
 
-	klioServer := klio.GetServerWithTier2Object(
+	klioServer := klio.GetServerWithTier2OnS3Object(
 		klioServerName,
 		namespace,
-		klio.ServerWithTier2TemplateOptions{
+		klio.ServerWithTier2OnS3TemplateOptions{
 			Image:              testCfg.ServerImage,
 			StorageClass:       testCfg.StorageClass,
 			TLSSecretName:      serverCertificate.Spec.SecretName,

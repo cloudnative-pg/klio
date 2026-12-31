@@ -155,12 +155,15 @@ The E2E tests are located in `operator/test/e2e/` and include:
    - `RecoverReplicaCluster`: replica cluster creation from backup
 - **`tablespace_recovery_test.go`** - Recovery preserving PostgreSQL
   tablespaces (`RecoverClusterWithTablespaces`)
-- **`tier2_recovery_test.go`** - Recovery from tier2 S3 storage
-  (`RecoverClusterFromTier2`)
-- **`tier2_pitr_test.go`** - Point-in-time recovery from tier2 storage
-  (`RecoverClusterFromTier2Pitr`)
-- **`tier2_recovery_common_test.go`** - Shared tier2 recovery helpers used
-  by both of the above; also asserts that the read-only (tier2-only)
+- **`tier2_s3_recovery_test.go`** - Recovery from tier2 S3 storage
+  (RustFS): the S3 scenario, which recovers through a second read-only
+  Server (`RecoverClusterFromTier2OnS3`)
+- **`tier2_pitr_test.go`** - Point-in-time recovery from tier2 storage,
+  run on the S3 scenario (`RecoverClusterFromTier2Pitr`)
+- **`tier2_recovery_common_test.go`** - Tier2 recovery helpers and
+  resources that do not depend on the storage backend, used by the tier2
+  recovery tests of every backend, the tier2 PITR test and the
+  compression test; also asserts that the read-only (tier2-only)
   recovery Server gets the unified `klio` PVC/mount, same as a tier1
   server
 - **`retention_test.go`** - Combined tier1/tier2 retention tests:
