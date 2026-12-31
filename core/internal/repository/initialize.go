@@ -74,12 +74,16 @@ func Initialize(options Options) error {
 	if err != nil {
 		return fmt.Errorf("while creating config file %s: %w", repositoryConfigFileName, err)
 	}
-	defer func() {
-		_ = file.Close()
-	}()
 
 	if err = json.NewEncoder(file).Encode(config); err != nil {
+		_ = file.Close()
 		return fmt.Errorf("while encoding JSON configuration: %w", err)
+	}
+
+	// On object storage the content is uploaded when the file is closed, so
+	// a failed upload is reported only here, hence we need to check for errors on Close.
+	if err = file.Close(); err != nil {
+		return fmt.Errorf("while closing config file %s: %w", repositoryConfigFileName, err)
 	}
 
 	return nil
