@@ -113,6 +113,7 @@ tasks:
       - core:protolint
       - core:protoc-gen-go-grpc
       - core:go-test
+      - core:integration-test
       - core:containerize-snapshot
       - core:uncommitted
 
@@ -175,6 +176,39 @@ tasks:
           WORKDIR: "core"
     sources:
       - core/**/*.go
+
+  core:integration-test:
+    desc: Run the core integration tests
+    summary: |
+      Runs the tests of the core module that need the Kopia binary. They are
+      built with the "integration" tag and are named TestIntegration*. Only
+      the packages that have such tests are built.
+
+      Kopia comes from the builder stage of core/Dockerfile, so the tests run
+      with the commit that the core image ships. The storage services are
+      emulated by the tests themselves.
+    deps:
+      - core:protoc-gen-go-grpc
+    vars:
+      # renovate: datasource=docker depName=golang versioning=docker
+      GOLANG_IMAGE_VERSION: 1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
+    cmds:
+      - |
+        dagger -s shell << "."
+        container | from golang:{{ .GOLANG_IMAGE_VERSION }} |
+        with-file /usr/bin/kopia $(host | directory core --include Dockerfile | docker-build --target builder | file /workspace/kopia/kopia) |
+        with-mounted-cache /go/pkg/mod $(cache-volume go-mod) |
+        with-mounted-cache /root/.cache/go-build $(cache-volume go-build) |
+        with-directory /src/core core --exclude dist --exclude licenses |
+        with-workdir /src/core |
+        with-exec -- sh -c 'go test -tags integration -run "^TestIntegration" $(find . -name "*_test.go" -exec grep -l "^//go:build integration" {} + | xargs -n1 dirname | sort -u)' |
+        stdout
+        .
+    sources:
+      - core/**/*.go
+      - core/go.mod
+      - core/go.sum
+      - core/Dockerfile
 
   core:goreleaser-snapshot:
     desc: Build snapshot packages

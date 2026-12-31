@@ -70,6 +70,20 @@ task core:go-test
 task operator:go-test
 ```
 
+### Integration Tests
+
+The core tests that need the Kopia binary are built with the `integration`
+tag and are named `TestIntegration*`. They emulate the storage services
+themselves, so Kopia is all they need.
+
+```bash
+# Builds Kopia at the commit pinned in core/Dockerfile and runs them
+task core:integration-test
+
+# With a Kopia binary already in the PATH
+cd core && go test -tags integration -run '^TestIntegration' ./cmd/server/
+```
+
 #### Running a Single Test
 ```bash
 # Core module
