@@ -50,7 +50,15 @@ type Backend interface {
 //
 //nolint:ireturn // the backend is chosen at runtime from the configuration.
 func NewBackend(cfg *config.Tier2Config) (Backend, error) {
-	switch backend := cfg.Backend(); backend {
+	// The repositories are initialized before the configuration is
+	// validated, so a configuration with more than one backend is refused
+	// here too.
+	backend, err := cfg.Backend()
+	if err != nil {
+		return nil, err
+	}
+
+	switch backend {
 	case config.Tier2BackendS3:
 		return &s3Backend{cfg: cfg.S3}, nil
 	default:

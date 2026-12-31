@@ -270,6 +270,129 @@ func TestS3ConfigurationValidate(t *testing.T) {
 	}
 }
 
+func TestGCSConfigurationValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		config  GCSConfiguration
+		wantErr error
+	}{
+		{"Disabled (Empty allowed)", GCSConfiguration{Enabled: false}, nil},
+		{"Enabled but missing bucket", GCSConfiguration{Enabled: true}, ErrEmptyGCSBucketName},
+		{
+			"Enabled without key file - uses the pod identity (Valid)",
+			GCSConfiguration{Enabled: true, BucketName: "b"},
+			nil,
+		},
+		{
+			"Enabled with prefix and key file (Valid)",
+			GCSConfiguration{Enabled: true, BucketName: "b", Prefix: "p", KeyFile: "/key.json"},
+			nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.config.Validate(); !errors.Is(err, tt.wantErr) {
+				t.Errorf("Validate() error = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestTier2ConfigValidateBackends(t *testing.T) {
+	validTier2 := func() Tier2Config {
+		return Tier2Config{
+			EncryptionKeyFile: "/path/to/key",
+			BaseListenAddress: "localhost:8080",
+			WALListenAddress:  "localhost:8081",
+			CacheDirectory:    "/cache/tier2",
+		}
+	}
+	s3 := S3Configuration{Enabled: true, BucketName: "b", Region: "r"}
+	gcs := GCSConfiguration{Enabled: true, BucketName: "b"}
+
+	t.Run("GCS only", func(t *testing.T) {
+		cfg := validTier2()
+		cfg.GCS = gcs
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("Validate() unexpected error = %v", err)
+		}
+	})
+
+	t.Run("GCS requires the tier2 settings", func(t *testing.T) {
+		cfg := Tier2Config{GCS: gcs}
+		if err := cfg.Validate(); err == nil {
+			t.Error("Validate() expected an error for the missing tier2 settings")
+		}
+	})
+
+	t.Run("GCS without bucket", func(t *testing.T) {
+		cfg := validTier2()
+		cfg.GCS = GCSConfiguration{Enabled: true}
+		if err := cfg.Validate(); !errors.Is(err, ErrEmptyGCSBucketName) {
+			t.Errorf("Validate() error = %v, want ErrEmptyGCSBucketName", err)
+		}
+	})
+
+	t.Run("Both backends enabled", func(t *testing.T) {
+		cfg := validTier2()
+		cfg.S3 = s3
+		cfg.GCS = gcs
+		if err := cfg.Validate(); !errors.Is(err, ErrMultipleTier2Backends) {
+			t.Errorf("Validate() error = %v, want ErrMultipleTier2Backends", err)
+		}
+	})
+
+	t.Run("S3 enabled and GCS configured but disabled", func(t *testing.T) {
+		cfg := validTier2()
+		cfg.S3 = s3
+		cfg.GCS = GCSConfiguration{BucketName: "b"}
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("Validate() unexpected error = %v", err)
+		}
+	})
+}
+
+func TestServerConfigRequireTier2Backends(t *testing.T) {
+	newConfig := func() ServerConfig {
+		return ServerConfig{
+			TLS: TLSConfig{TLSCert: "cert", TLSKey: "key", ClientCACertFile: "ca"},
+			Tier1: Tier1Config{
+				Base: BaseServerConfig{CacheDirectory: "/cache/tier1"},
+			},
+			Tier2: Tier2Config{
+				EncryptionKeyFile: "/path/to/key",
+				BaseListenAddress: "localhost:8080",
+				WALListenAddress:  "localhost:8081",
+				CacheDirectory:    "/cache/tier2",
+			},
+		}
+	}
+
+	t.Run("GCS enabled", func(t *testing.T) {
+		cfg := newConfig()
+		cfg.Tier2.GCS = GCSConfiguration{Enabled: true, BucketName: "bucket"}
+		if err := cfg.RequireTier2(); err != nil {
+			t.Errorf("RequireTier2() unexpected error = %v", err)
+		}
+	})
+
+	t.Run("No backend enabled", func(t *testing.T) {
+		cfg := newConfig()
+		if err := cfg.RequireTier2(); !errors.Is(err, ErrMissingTier2Configuration) {
+			t.Errorf("RequireTier2() error = %v, want ErrMissingTier2Configuration", err)
+		}
+	})
+
+	t.Run("Both backends enabled", func(t *testing.T) {
+		cfg := newConfig()
+		cfg.Tier2.S3 = S3Configuration{Enabled: true, BucketName: "bucket", Region: "region"}
+		cfg.Tier2.GCS = GCSConfiguration{Enabled: true, BucketName: "bucket"}
+		if err := cfg.RequireTier2(); !errors.Is(err, ErrMultipleTier2Backends) {
+			t.Errorf("RequireTier2() error = %v, want ErrMultipleTier2Backends", err)
+		}
+	})
+}
+
 func TestServerConfigRequireTier2(t *testing.T) {
 	tests := []struct {
 		name    string

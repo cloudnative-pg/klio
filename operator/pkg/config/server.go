@@ -110,6 +110,10 @@ type Tier2Config struct {
 
 	// S3 contains the configuration parameters for an S3-based tier 2
 	S3 S3Configuration `json:"s3" mapstructure:"s3"`
+
+	// GCS contains the configuration parameters for a tier 2 stored on
+	// Google Cloud Storage
+	GCS GCSConfiguration `json:"gcs" mapstructure:"gcs"`
 }
 
 // BaseServerConfig is the configuration that will be used for
@@ -163,4 +167,23 @@ type S3Configuration struct {
 
 	// CustomCABundleFile is the file where we should read the custom CA bundle
 	CustomCABundleFile string `json:"custom_ca_bundle_file" mapstructure:"custom_ca_bundle_file"`
+}
+
+// GCSConfiguration is the configuration of a tier 2 stored on Google Cloud
+// Storage.
+type GCSConfiguration struct {
+	// Enabled is true when GCS is enabled
+	Enabled bool `json:"enabled" mapstructure:"enabled"`
+
+	// BucketName is the name of the bucket
+	BucketName string `json:"bucket_name" mapstructure:"bucket_name"`
+
+	// Prefix is the path within the bucket under which all Klio objects
+	// are stored, allowing a single bucket to be shared across multiple deployments.
+	Prefix string `json:"prefix" mapstructure:"prefix"`
+
+	// KeyFile is the path of a service account key file (JSON). When empty,
+	// the identity attached to the pod is used, through the Application
+	// Default Credentials (e.g. GKE Workload Identity).
+	KeyFile string `json:"key_file" mapstructure:"key_file"`
 }
