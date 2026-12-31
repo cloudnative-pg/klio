@@ -58,8 +58,9 @@ func TestMain(m *testing.M) {
 	runner.RegisterFeature(RecoverReplicaCluster(envconf.RandomName("recovery-replica-cluster", 32)))
 	runner.RegisterFeature(RecoverClusterWithTablespaces(envconf.RandomName("recovery-tablespace", 32)))
 	runner.RegisterFeature(RecoverClusterFromPitr(envconf.RandomName("recovery-from-pitr", 32)))
-	runner.RegisterFeature(RecoverClusterFromTier2(envconf.RandomName("recovery-from-tier2", 32)))
+	runner.RegisterFeature(RecoverClusterFromTier2OnS3(envconf.RandomName("recovery-from-tier2", 32)))
 	runner.RegisterFeature(RecoverClusterFromTier2Pitr(envconf.RandomName("recovery-from-tier2-pitr", 32)))
+	runner.RegisterFeature(RecoverClusterFromTier2OnGCS(envconf.RandomName("recovery-from-tier2-gcs", 32)))
 	runner.RegisterFeature(PluginConfigurationUpdate(envconf.RandomName("plugin-config-update", 32)))
 	runner.RegisterFeature(LatestRetention(envconf.RandomName("latest-retention", 32)))
 	runner.RegisterFeature(RelayTighterTier2Retention(envconf.RandomName("relay-retention", 32)))
@@ -111,6 +112,7 @@ func TestMain(m *testing.M) {
 				labels.SelectorFromSet(labels.Set{"app.kubernetes.io/name": "postgresql"}),
 				labels.SelectorFromSet(labels.Set{"app.kubernetes.io/instance": "rustfs"}),
 				labels.SelectorFromSet(labels.Set{"batch.kubernetes.io/job-name": "rustfs"}),
+				labels.SelectorFromSet(labels.Set{"app.kubernetes.io/instance": tier2GCSResourceName}),
 				labels.NewSelector().Add(*klioServerRequirement),
 			}
 			for _, ls := range labelSelectors {

@@ -27,18 +27,34 @@ type Tier2Backend string
 // Tier2BackendS3 is the Amazon S3 (or S3-compatible) tier 2 backend.
 const Tier2BackendS3 Tier2Backend = "s3"
 
+// Tier2BackendGCS is the Google Cloud Storage tier 2 backend.
+const Tier2BackendGCS Tier2Backend = "gcs"
+
 // ErrUnsupportedTier2Backend is returned when the selected tier 2 backend
 // has no implementation.
 var ErrUnsupportedTier2Backend = errors.New("unsupported tier2 backend")
 
+// ErrMultipleTier2Backends is returned when more than one tier 2 backend is
+// enabled.
+var ErrMultipleTier2Backends = errors.New(
+	"invalid tier2 config: s3 and gcs cannot be enabled at the same time")
+
 // IsConfigured tells whether tier 2 has been configured and is enabled.
 func (c *Tier2Config) IsConfigured() bool {
-	return c.S3.Enabled
+	return c.S3.Enabled || c.GCS.Enabled
 }
 
-// Backend returns the storage backend selected for tier 2. S3 is the only
-// backend available, so it is returned even when tier 2 is not configured:
-// use IsConfigured to tell whether the tier is in use.
-func (c *Tier2Config) Backend() Tier2Backend {
-	return Tier2BackendS3
+// Backend returns the storage backend selected for tier 2, and an error when
+// more than one is enabled. S3 is returned when no backend is enabled: use
+// IsConfigured to tell whether the tier is in use.
+// TODO: Consider returning nil when no backend is enabled. This will require every caller to adapt.
+func (c *Tier2Config) Backend() (Tier2Backend, error) {
+	switch {
+	case c.S3.Enabled && c.GCS.Enabled:
+		return "", ErrMultipleTier2Backends
+	case c.GCS.Enabled:
+		return Tier2BackendGCS, nil
+	default:
+		return Tier2BackendS3, nil
+	}
 }

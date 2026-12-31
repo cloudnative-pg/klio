@@ -63,6 +63,7 @@ FalseClass
 Fixnum
 GC
 GCM
+GCS
 GHCR
 GRPC
 GetMetadata

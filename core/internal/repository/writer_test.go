@@ -40,130 +40,142 @@ import (
 )
 
 func TestWriter(t *testing.T) {
-	opts := Options{
-		FS:       afero.NewMemMapFs(),
-		Password: "this-password",
+	for _, filesystem := range testFilesystems() {
+		t.Run(filesystem.name, func(t *testing.T) {
+			opts := Options{
+				FS:       filesystem.create(t),
+				Password: "this-password",
+			}
+
+			err := Initialize(opts)
+			require.NoError(t, err)
+
+			conn, err := Open(opts)
+			assert.NotNil(t, conn)
+			require.NoError(t, err)
+
+			const fileLen = 123
+			metrics := NewDummyMetrics()
+			writer, err := conn.NewWriter(
+				WriterOptions{
+					ClusterName: "cluster-example",
+					WALName:     "0000001000000000000001F8",
+					SegmentSize: fileLen,
+					Metrics:     metrics,
+				},
+			)
+			require.NoError(t, err)
+			require.NotNil(t, writer)
+
+			block := []byte("this-test")
+			err = writer.WriteBlock(t.Context(), block)
+			require.NoError(t, err)
+
+			err = writer.Flush()
+			require.NoError(t, err)
+
+			err = writer.CloseMarkDone()
+			require.NoError(t, err)
+
+			expectedPath := path.Join("cluster-example", "0000001000000000", "0000001000000000000001F8")
+			exists, err := FileExists(opts.FS, expectedPath)
+			require.NoError(t, err)
+			assert.True(t, exists)
+
+			data, err := opts.FS.Stat(expectedPath)
+			require.NoError(t, err)
+			assert.Greater(t, data.Size(), int64(len(block)))
+		})
 	}
-
-	err := Initialize(opts)
-	require.NoError(t, err)
-
-	conn, err := Open(opts)
-	assert.NotNil(t, conn)
-	require.NoError(t, err)
-
-	const fileLen = 123
-	metrics := NewDummyMetrics()
-	writer, err := conn.NewWriter(
-		WriterOptions{
-			ClusterName: "cluster-example",
-			WALName:     "0000001000000000000001F8",
-			SegmentSize: fileLen,
-			Metrics:     metrics,
-		},
-	)
-	require.NoError(t, err)
-	require.NotNil(t, writer)
-
-	block := []byte("this-test")
-	err = writer.WriteBlock(t.Context(), block)
-	require.NoError(t, err)
-
-	err = writer.Flush()
-	require.NoError(t, err)
-
-	err = writer.CloseMarkDone()
-	require.NoError(t, err)
-
-	expectedPath := path.Join("cluster-example", "0000001000000000", "0000001000000000000001F8")
-	exists, err := FileExists(opts.FS, expectedPath)
-	require.NoError(t, err)
-	assert.True(t, exists)
-
-	data, err := opts.FS.Stat(expectedPath)
-	require.NoError(t, err)
-	assert.Greater(t, data.Size(), int64(len(block)))
 }
 
 // TestWriterWALFilePathAfterCloseMarkDone verifies that once a WAL segment is
 // marked done, WALFilePath returns the final name without the .partial suffix.
 func TestWriterWALFilePathAfterCloseMarkDone(t *testing.T) {
-	opts := Options{
-		FS:       afero.NewMemMapFs(),
-		Password: "this-password",
+	for _, filesystem := range testFilesystems() {
+		t.Run(filesystem.name, func(t *testing.T) {
+			opts := Options{
+				FS:       filesystem.create(t),
+				Password: "this-password",
+			}
+			require.NoError(t, Initialize(opts))
+
+			conn, err := Open(opts)
+			require.NoError(t, err)
+			defer conn.Close()
+
+			const fileLen = 123
+			writer, err := conn.NewWriter(
+				WriterOptions{
+					ClusterName: "cluster-example",
+					WALName:     "0000001000000000000001F8",
+					SegmentSize: fileLen,
+					Metrics:     NewDummyMetrics(),
+				},
+			)
+			require.NoError(t, err)
+			require.NotNil(t, writer)
+			assert.Contains(t, writer.WALFilePath(), wal.PartialSuffix)
+
+			err = writer.WriteBlock(t.Context(), []byte("this-test"))
+			require.NoError(t, err)
+
+			err = writer.CloseMarkDone()
+			require.NoError(t, err)
+
+			expectedPath := path.Join("cluster-example", "0000001000000000", "0000001000000000000001F8")
+			assert.Equal(t, expectedPath, writer.WALFilePath())
+			assert.NotContains(t, writer.WALFilePath(), wal.PartialSuffix)
+		})
 	}
-	require.NoError(t, Initialize(opts))
-
-	conn, err := Open(opts)
-	require.NoError(t, err)
-	defer conn.Close()
-
-	const fileLen = 123
-	writer, err := conn.NewWriter(
-		WriterOptions{
-			ClusterName: "cluster-example",
-			WALName:     "0000001000000000000001F8",
-			SegmentSize: fileLen,
-			Metrics:     NewDummyMetrics(),
-		},
-	)
-	require.NoError(t, err)
-	require.NotNil(t, writer)
-	assert.Contains(t, writer.WALFilePath(), wal.PartialSuffix)
-
-	err = writer.WriteBlock(t.Context(), []byte("this-test"))
-	require.NoError(t, err)
-
-	err = writer.CloseMarkDone()
-	require.NoError(t, err)
-
-	expectedPath := path.Join("cluster-example", "0000001000000000", "0000001000000000000001F8")
-	assert.Equal(t, expectedPath, writer.WALFilePath())
-	assert.NotContains(t, writer.WALFilePath(), wal.PartialSuffix)
 }
 
 func TestDirectWriter(t *testing.T) {
-	opts := Options{
-		FS:       afero.NewMemMapFs(),
-		Password: "this-password",
+	for _, filesystem := range testFilesystems() {
+		t.Run(filesystem.name, func(t *testing.T) {
+			opts := Options{
+				FS:       filesystem.create(t),
+				Password: "this-password",
+			}
+
+			err := Initialize(opts)
+			require.NoError(t, err)
+
+			conn, err := Open(opts)
+			assert.NotNil(t, conn)
+			require.NoError(t, err)
+
+			const fileLen = 123
+			metrics := NewDummyMetrics()
+			writer, err := conn.NewDirectWriter(
+				WriterOptions{
+					ClusterName: "cluster-example",
+					WALName:     "0000001000000000000001F8",
+					SegmentSize: fileLen,
+					Metrics:     metrics,
+					BufferSize:  4 * 1024 * 1024,
+				},
+			)
+			require.NoError(t, err)
+			require.NotNil(t, writer)
+
+			block := []byte("this-test")
+			err = writer.WriteBlock(t.Context(), block)
+			require.NoError(t, err)
+
+			err = writer.Close()
+			require.NoError(t, err)
+
+			expectedPath := path.Join("cluster-example", "0000001000000000", "0000001000000000000001F8")
+			exists, err := FileExists(opts.FS, expectedPath)
+			require.NoError(t, err)
+			assert.True(t, exists)
+
+			data, err := opts.FS.Stat(expectedPath)
+			require.NoError(t, err)
+			assert.Greater(t, data.Size(), int64(len(block)))
+		})
 	}
-
-	err := Initialize(opts)
-	require.NoError(t, err)
-
-	conn, err := Open(opts)
-	assert.NotNil(t, conn)
-	require.NoError(t, err)
-
-	const fileLen = 123
-	metrics := NewDummyMetrics()
-	writer, err := conn.NewDirectWriter(
-		WriterOptions{
-			ClusterName: "cluster-example",
-			WALName:     "0000001000000000000001F8",
-			SegmentSize: fileLen,
-			Metrics:     metrics,
-			BufferSize:  4 * 1024 * 1024,
-		},
-	)
-	require.NoError(t, err)
-	require.NotNil(t, writer)
-
-	block := []byte("this-test")
-	err = writer.WriteBlock(t.Context(), block)
-	require.NoError(t, err)
-
-	err = writer.Close()
-	require.NoError(t, err)
-
-	expectedPath := path.Join("cluster-example", "0000001000000000", "0000001000000000000001F8")
-	exists, err := FileExists(opts.FS, expectedPath)
-	require.NoError(t, err)
-	assert.True(t, exists)
-
-	data, err := opts.FS.Stat(expectedPath)
-	require.NoError(t, err)
-	assert.Greater(t, data.Size(), int64(len(block)))
 }
 
 // poisoningInt64Counter corrupts conn's master key once Add has been called
@@ -192,71 +204,75 @@ func (c *poisoningInt64Counter) Add(context.Context, int64, ...metric.AddOption)
 // duration already accumulated for earlier, successfully-written chunks is
 // still recorded, instead of being silently dropped.
 func TestWriteBlockPreservesWriteDurationWhenLaterChunkFailsToWrap(t *testing.T) {
-	opts := Options{
-		FS:       afero.NewMemMapFs(),
-		Password: "this-password",
-	}
-	require.NoError(t, Initialize(opts))
-
-	conn, err := Open(opts)
-	require.NoError(t, err)
-	defer conn.Close()
-
-	reader := sdkmetric.NewManualReader()
-	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	blockDuration, err := provider.Meter("test").Int64Histogram(opentelemetry.ServerWalBlockDurationMetric)
-	require.NoError(t, err)
-
-	metrics := NewDummyMetrics()
-	metrics.BlockDuration = blockDuration
-	metrics.Attributes = []attribute.KeyValue{opentelemetry.Tier1.Attribute()}
-	// The first 1MB chunk performs 2 WalWrittenBytes.Add calls (length prefix,
-	// then block data); poisoning the key right after those corrupts it before
-	// the second chunk's WrapBlock call, once the first chunk's write is done.
-	metrics.WalWrittenBytes = &poisoningInt64Counter{conn: conn, poisonAfter: 2}
-
-	writer, err := conn.NewDirectWriter(WriterOptions{
-		ClusterName: "cluster-example",
-		WALName:     "0000001000000000000001F8",
-		SegmentSize: 2 << 20,
-		Metrics:     metrics,
-	})
-	require.NoError(t, err)
-	defer func() { _ = writer.Close() }()
-
-	data := make([]byte, 2<<20) // 2MB: WriteBlock splits this into two 1MB chunks.
-	_, err = rand.Read(data)
-	require.NoError(t, err)
-
-	err = writer.WriteBlock(t.Context(), data)
-	require.Error(t, err, "the second chunk's wrap must fail once the master key is poisoned")
-
-	var rm metricdata.ResourceMetrics
-	require.NoError(t, reader.Collect(t.Context(), &rm))
-
-	type stageOutcome struct {
-		stage, outcome string
-	}
-	counts := map[stageOutcome]uint64{}
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if m.Name != opentelemetry.ServerWalBlockDurationMetric {
-				continue
+	for _, filesystem := range testFilesystems() {
+		t.Run(filesystem.name, func(t *testing.T) {
+			opts := Options{
+				FS:       filesystem.create(t),
+				Password: "this-password",
 			}
-			h, ok := m.Data.(metricdata.Histogram[int64])
-			require.True(t, ok)
-			for _, dp := range h.DataPoints {
-				stage, _ := dp.Attributes.Value(attribute.Key("stage"))
-				outcome, _ := dp.Attributes.Value(attribute.Key("outcome"))
-				counts[stageOutcome{stage.AsString(), outcome.AsString()}] = dp.Count
-			}
-		}
-	}
+			require.NoError(t, Initialize(opts))
 
-	assert.Equal(t, uint64(1), counts[stageOutcome{"wrap", "failure"}],
-		"the failing chunk's wrap must be recorded as a failure")
-	assert.Equal(t, uint64(1), counts[stageOutcome{"write", "success"}],
-		"the first chunk's completed write must not be dropped just because a later chunk failed to wrap")
+			conn, err := Open(opts)
+			require.NoError(t, err)
+			defer conn.Close()
+
+			reader := sdkmetric.NewManualReader()
+			provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+			blockDuration, err := provider.Meter("test").Int64Histogram(opentelemetry.ServerWalBlockDurationMetric)
+			require.NoError(t, err)
+
+			metrics := NewDummyMetrics()
+			metrics.BlockDuration = blockDuration
+			metrics.Attributes = []attribute.KeyValue{opentelemetry.Tier1.Attribute()}
+			// The first 1MB chunk performs 2 WalWrittenBytes.Add calls (length prefix,
+			// then block data); poisoning the key right after those corrupts it before
+			// the second chunk's WrapBlock call, once the first chunk's write is done.
+			metrics.WalWrittenBytes = &poisoningInt64Counter{conn: conn, poisonAfter: 2}
+
+			writer, err := conn.NewDirectWriter(WriterOptions{
+				ClusterName: "cluster-example",
+				WALName:     "0000001000000000000001F8",
+				SegmentSize: 2 << 20,
+				Metrics:     metrics,
+			})
+			require.NoError(t, err)
+			defer func() { _ = writer.Close() }()
+
+			data := make([]byte, 2<<20) // 2MB: WriteBlock splits this into two 1MB chunks.
+			_, err = rand.Read(data)
+			require.NoError(t, err)
+
+			err = writer.WriteBlock(t.Context(), data)
+			require.Error(t, err, "the second chunk's wrap must fail once the master key is poisoned")
+
+			var rm metricdata.ResourceMetrics
+			require.NoError(t, reader.Collect(t.Context(), &rm))
+
+			type stageOutcome struct {
+				stage, outcome string
+			}
+			counts := map[stageOutcome]uint64{}
+			for _, sm := range rm.ScopeMetrics {
+				for _, m := range sm.Metrics {
+					if m.Name != opentelemetry.ServerWalBlockDurationMetric {
+						continue
+					}
+					h, ok := m.Data.(metricdata.Histogram[int64])
+					require.True(t, ok)
+					for _, dp := range h.DataPoints {
+						stage, _ := dp.Attributes.Value(attribute.Key("stage"))
+						outcome, _ := dp.Attributes.Value(attribute.Key("outcome"))
+						counts[stageOutcome{stage.AsString(), outcome.AsString()}] = dp.Count
+					}
+				}
+			}
+
+			assert.Equal(t, uint64(1), counts[stageOutcome{"wrap", "failure"}],
+				"the failing chunk's wrap must be recorded as a failure")
+			assert.Equal(t, uint64(1), counts[stageOutcome{"write", "success"}],
+				"the first chunk's completed write must not be dropped just because a later chunk failed to wrap")
+		})
+	}
 }
 
 func BenchmarkWriter(b *testing.B) {

@@ -28,7 +28,10 @@ import (
 // ErrMissingTier2Configuration is raised when no tier2 backend
 // has been configured.
 var ErrMissingTier2Configuration = errors.New(
-	"tier2 is disabled, s3 configuration is missing")
+	"tier2 is disabled, s3 or gcs configuration is missing")
+
+// ErrEmptyGCSBucketName is raised when GCS is enabled without a bucket.
+var ErrEmptyGCSBucketName = errors.New("invalid gcs config: bucket_name is empty")
 
 // Validate implements a custom validation function for ClientConfig.
 func (c *ServerConfig) Validate() error {
@@ -105,9 +108,18 @@ func (c *Tier2Config) Validate() error {
 		}
 	}
 
-	// The only validation we do is on the S3 configuration, as
+	// The server can also run in the absence of an operator, so a configuration
+	// with more than one backend cannot be left to the CRD validation
+	if _, err := c.Backend(); err != nil {
+		errs = errors.Join(errs, err)
+	}
+
+	// The only validation we do is on the backend configuration, as
 	// the other parameters may be empty
 	if err := c.S3.Validate(); err != nil {
+		errs = errors.Join(errs, err)
+	}
+	if err := c.GCS.Validate(); err != nil {
 		errs = errors.Join(errs, err)
 	}
 
@@ -188,6 +200,21 @@ func (c *S3Configuration) validateAWSCredentials() error {
 	// If only one is provided, that's an error
 	return errors.New(
 		"invalid s3 config: when using AWS credentials both access_key_id and secret_access_key must be provided")
+}
+
+// Validate implements a custom validation function for GCSConfiguration.
+// The key file is optional: without it, the identity attached to the pod is
+// used.
+func (c *GCSConfiguration) Validate() error {
+	if !c.Enabled {
+		return nil
+	}
+
+	if c.BucketName == "" {
+		return ErrEmptyGCSBucketName
+	}
+
+	return nil
 }
 
 // RequireTier1 checks if the configuration settings

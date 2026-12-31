@@ -70,6 +70,20 @@ task core:go-test
 task operator:go-test
 ```
 
+### Integration Tests
+
+The core tests that need the Kopia binary are built with the `integration`
+tag and are named `TestIntegration*`. They emulate the storage services
+themselves, so Kopia is all they need.
+
+```bash
+# Builds Kopia at the commit pinned in core/Dockerfile and runs them
+task core:integration-test
+
+# With a Kopia binary already in the PATH
+cd core && go test -tags integration -run '^TestIntegration' ./cmd/server/
+```
+
 #### Running a Single Test
 ```bash
 # Core module
@@ -195,8 +209,9 @@ config file `kopia` is handed:
 - **Server** — `ConnectRemote` (`kopia repository connect server`,
   `core/internal/kopia/remote.go`), used by `ConnectTier1`/`ConnectTier2`
   (`core/internal/client/klioclient/kopia/kopia.go`).
-- **Direct** — `ConnectS3`/`ConnectFileSystem`, used by `FromKopiaConfig`
-  and the raw `kopia.Client{ConfigFile: ...}` held by the backup consumer.
+- **Direct** — `ConnectS3`/`ConnectGCS`/`ConnectFileSystem`, used by
+  `FromKopiaConfig` and the raw `kopia.Client{ConfigFile: ...}` held by the
+  backup consumer.
 
 **Always route mutations through the server.** It caches manifests, so a
 direct write leaves its view stale until refreshed — a recurring source of
@@ -267,6 +282,32 @@ exists today; this is a guardrail for the future). Pick identity by use:
   removes every snapshot matching the given ID, so a root-ID delete can take
   another backup's snapshot with it. Retry on a concurrent rewrite by
   re-listing (`DeleteBackup`; reused by the sweeper's `sweepCluster`).
+
+### Tier 2 backends
+
+Everything that depends on where tier 2 is stored is behind
+`tier2.Backend` (`core/internal/tier2/backend.go`): one implementation for
+S3 and one for Google Cloud Storage, chosen by `Tier2Config.Backend()`, which
+refuses a configuration enabling both.
+
+- The WAL repository reaches GCS through Klio's own afero filesystem,
+  `core/internal/tier2/gcsfs`. afero's `gcsfs` is not used: with the current
+  Google client it cannot create a file with the flags the WAL repository
+  uses, and it is not safe for concurrent use. The package documentation
+  lists the object store semantics the WAL repository has to live with
+  (a file is stored when it is closed, there are no directories).
+- The repository unit tests in `core/internal/repository` run on every
+  filesystem returned by `testFilesystems()`: write new tests the same way.
+- Both the Google client and Kopia read `STORAGE_EMULATOR_HOST`, which is how
+  the tests point them to an emulator (fake-gcs-server). The emulator must be
+  told the host name the clients use (its public host), or the downloads
+  fail.
+- The `Server` resource cannot configure GCS yet. Until it does, the e2e
+  test enables it through the pod template
+  (`GetServerWithTier2OnGCSObject` in
+  `operator/test/utils/templates/klio/klio.go`), which copies the tier 2
+  settings the operator emits for S3 (`server_envbuilder.go`): update it if
+  those change.
 
 ### Dagger caching issues
 

@@ -21,7 +21,9 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"path"
 	"strings"
 
@@ -138,6 +140,10 @@ func setFirstRequiredOnDirectory( //nolint:cyclop
 
 	// Step 2: if the directory is empty, remove it
 	entries, err = afero.ReadDir(fs, directory)
+	if errors.Is(err, os.ErrNotExist) {
+		// On object storage a directory is gone with its last file, this is not an error
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("cannot read WAL directory: %w", err)
 	}

@@ -88,9 +88,9 @@ func newEncryptionFiles(opts EncryptionOptions) kliov1alpha1.EncryptionFiles {
 	}
 }
 
-// BuildTier2Configuration creates a Tier2Configuration from S3 options and
+// BuildTier2S3Configuration creates a Tier2Configuration from S3 options and
 // encryption options.
-func BuildTier2Configuration(
+func BuildTier2S3Configuration(
 	s3Opts Tier2S3Options,
 	encOpts EncryptionOptions,
 ) kliov1alpha1.Tier2Configuration {
@@ -289,8 +289,9 @@ func GetPluginConfigurationObject(
 	}
 }
 
-// ServerWithTier2TemplateOptions are the options needed to create a Klio server with tier2.
-type ServerWithTier2TemplateOptions struct {
+// ServerWithTier2OnS3TemplateOptions are the options needed to create a Klio server
+// with a tier2 stored on S3.
+type ServerWithTier2OnS3TemplateOptions struct {
 	ServerTemplateOptions
 
 	// Tier2Encryption contains the tier2 encryption key and identity file options.
@@ -299,33 +300,113 @@ type ServerWithTier2TemplateOptions struct {
 	S3 Tier2S3Options
 }
 
-// GetServerWithTier2Object returns a Klio server Object with tier1 and tier2 configuration.
-func GetServerWithTier2Object(
+// GetServerWithTier2OnS3Object returns a Klio server Object with tier1 and a tier2 stored on S3.
+func GetServerWithTier2OnS3Object(
 	name,
 	namespace string,
-	opts ServerWithTier2TemplateOptions,
+	opts ServerWithTier2OnS3TemplateOptions,
 ) *kliov1alpha1.Server {
 	// GetServerObject already includes tier1 and the unified storage PVC
 	server := GetServerObject(name, namespace, opts.ServerTemplateOptions)
 
 	// Add tier2 configuration
-	tier2Config := BuildTier2Configuration(opts.S3, opts.Tier2Encryption)
+	tier2Config := BuildTier2S3Configuration(opts.S3, opts.Tier2Encryption)
 	server.Spec.Tier2 = &tier2Config
 
 	return server
 }
 
-// GetReadOnlyTier2ServerObject returns a read-only Klio server Object with only tier2 configuration.
+// GetReadOnlyTier2OnS3ServerObject returns a read-only Klio server Object with only a tier2 stored on S3.
 // This server does not have tier1, only tier2 for recovery purposes.
-func GetReadOnlyTier2ServerObject(
+func GetReadOnlyTier2OnS3ServerObject(
 	name,
 	namespace string,
-	opts ServerWithTier2TemplateOptions,
+	opts ServerWithTier2OnS3TemplateOptions,
 ) *kliov1alpha1.Server {
 	server := newBaseServer(name, namespace, opts.ServerTemplateOptions)
 	server.Spec.Mode = kliov1alpha1.ModeReadOnly
-	tier2Config := BuildTier2Configuration(opts.S3, opts.Tier2Encryption)
+	tier2Config := BuildTier2S3Configuration(opts.S3, opts.Tier2Encryption)
 	server.Spec.Tier2 = &tier2Config
+
+	return server
+}
+
+// Tier2GCSOptions contains the configuration of a tier2 stored on Google
+// Cloud Storage.
+type Tier2GCSOptions struct {
+	// BucketName is the name of the GCS bucket.
+	BucketName string
+	// Prefix is the path within the bucket under which the Klio objects are stored.
+	Prefix string
+	// EmulatorHost is the address of the GCS emulator standing for the
+	// service, as http://host:port.
+	EmulatorHost string
+}
+
+// ServerWithTier2OnGCSTemplateOptions are the options needed to create a Klio
+// server with a tier2 stored on Google Cloud Storage.
+type ServerWithTier2OnGCSTemplateOptions struct {
+	ServerTemplateOptions
+
+	// GCS contains the GCS configuration parameters for tier2 storage.
+	GCS Tier2GCSOptions
+}
+
+const (
+	// serverContainerName is the name of the Klio server container in the
+	// pod the operator creates.
+	serverContainerName = "server"
+
+	// tier1EncryptionMountPath is where the operator mounts the tier1
+	// encryption key and identity in the server container.
+	tier1EncryptionMountPath = "/files/tier1-encryption"
+
+	// tier2CacheDirectory is the directory of the tier2 Kopia cache in the
+	// server volume, the one the operator uses for an S3 tier2.
+	tier2CacheDirectory = "/klio/cache_tier2/kopia-cache"
+)
+
+// GetServerWithTier2OnGCSObject returns a Klio server Object with tier1 and a
+// tier2 stored on Google Cloud Storage.
+//
+// The Server resource cannot configure GCS yet. Tier2 is turned on through
+// the pod template instead, which starts the server with the settings the
+// operator would give it: the tier2 flag, the GCS configuration, and what
+// the operator sets for any tier2. The encryption key is the tier1 one.
+func GetServerWithTier2OnGCSObject(
+	name,
+	namespace string,
+	opts ServerWithTier2OnGCSTemplateOptions,
+) *kliov1alpha1.Server {
+	server := GetServerObject(name, namespace, opts.ServerTemplateOptions)
+
+	server.Spec.Template = &kliov1alpha1.PodTemplateSpec{
+		Spec: corev1.PodSpec{
+			Containers: []corev1.Container{
+				{
+					Name: serverContainerName,
+					Args: []string{"server", "start", "--tier1=true", "--tier2=true"},
+					Env: []corev1.EnvVar{
+						{Name: "TIER2_GCS_ENABLED", Value: "true"},
+						{Name: "TIER2_GCS_BUCKET_NAME", Value: opts.GCS.BucketName},
+						{Name: "TIER2_GCS_PREFIX", Value: opts.GCS.Prefix},
+						{Name: "STORAGE_EMULATOR_HOST", Value: opts.GCS.EmulatorHost},
+						{Name: "TIER2_CACHE", Value: tier2CacheDirectory},
+						{Name: "TIER2_BASE_LISTEN_ADDRESS", Value: "0.0.0.0:11516"},
+						{Name: "TIER2_WAL_LISTEN_ADDRESS", Value: "0.0.0.0:12001"},
+						{
+							Name:  "TIER2_ENCRYPTION_KEY_FILE",
+							Value: tier1EncryptionMountPath + "/" + server.Spec.Tier1.Encryption.KeyPath,
+						},
+						{
+							Name:  "TIER2_IDENTITY_FILE",
+							Value: tier1EncryptionMountPath + "/" + server.Spec.Tier1.Encryption.IdentityPath,
+						},
+					},
+				},
+			},
+		},
+	}
 
 	return server
 }

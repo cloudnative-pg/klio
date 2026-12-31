@@ -20,6 +20,8 @@ SPDX-License-Identifier: Apache-2.0
 package repository
 
 import (
+	"errors"
+	"os"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -28,17 +30,61 @@ import (
 )
 
 func TestInitialize(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	for _, filesystem := range testFilesystems() {
+		t.Run(filesystem.name, func(t *testing.T) {
+			fs := filesystem.create(t)
 
+			err := Initialize(Options{
+				FS:       fs,
+				Password: "testpassword",
+			})
+			require.NoError(t, err)
+
+			exists, err := FileExists(fs, repositoryConfigFileName)
+			require.NoError(t, err)
+			assert.True(t, exists)
+		})
+	}
+}
+
+// closeFailingFs fails to close the files it opens for writing, as an object
+// store does when the upload of a file fails.
+type closeFailingFs struct {
+	afero.Fs
+}
+
+type closeFailingFile struct {
+	afero.File
+}
+
+var errTestUploadFailed = errors.New("upload failed")
+
+//nolint:ireturn // the interface is the one of afero.Fs.
+func (fs closeFailingFs) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
+	file, err := fs.Fs.OpenFile(name, flag, perm)
+	if err != nil || flag&os.O_WRONLY == 0 {
+		return file, err
+	}
+
+	return closeFailingFile{File: file}, nil
+}
+
+func (f closeFailingFile) Close() error {
+	_ = f.File.Close()
+
+	return errTestUploadFailed
+}
+
+// TestInitializeReportsFailedUpload verifies that Initialize fails when the
+// configuration file cannot be stored: on object storage this is known only
+// when the file is closed.
+func TestInitializeReportsFailedUpload(t *testing.T) {
 	err := Initialize(Options{
-		FS:       fs,
+		FS:       closeFailingFs{Fs: afero.NewMemMapFs()},
 		Password: "testpassword",
 	})
-	require.NoError(t, err)
-
-	exists, err := FileExists(fs, repositoryConfigFileName)
-	require.NoError(t, err)
-	assert.True(t, exists)
+	require.ErrorIs(t, err, errTestUploadFailed)
+	require.ErrorContains(t, err, repositoryConfigFileName)
 }
 
 func TestPasswordRecovery(t *testing.T) {

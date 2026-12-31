@@ -206,7 +206,7 @@ func (f *serverReconfigFeature) Run() types.StepFunc {
 			"failed to get current Server",
 		)
 
-		tier2Config := klio.BuildTier2Configuration(f.scenario.s3Opts, f.scenario.tier2Encryption)
+		tier2Config := klio.BuildTier2S3Configuration(f.scenario.s3Opts, f.scenario.tier2Encryption)
 		currentServer.Spec.Tier2 = &tier2Config
 		require.NoError(t, r.Update(ctx, currentServer), "failed to update Server with tier2")
 		t.Log("Server updated with tier2 configuration")

@@ -27,39 +27,15 @@ import (
 
 // NewTier2PitrFeatureConfig creates a new tier2 PITR feature configuration.
 // It reuses machinery's PitrFeature and injects tier2-specific logic via MutateRecoveryCluster.
+//
+// The tier 2 of this test is stored on S3 (RustFS), but the backend is not
+// what it checks: it checks point-in-time recovery from tier 2. How each
+// backend stores and serves the data is covered by the per-backend recovery
+// tests (e.g. RecoverClusterFromTier2OnS3 and RecoverClusterFromTier2OnGCS).
 func NewTier2PitrFeatureConfig(
 	name string, instances int, namespace string,
 ) machineryFeatures.RecoveryFeatureConfig {
-	// Build all resources using the shared builder
-	res := buildTier2ScenarioResources(namespace, instances)
-
-	// Create scenario from shared resources
-	scenario := &tier2RecoveryScenario{
-		namespace:                       res.Namespace,
-		issuer:                          res.Issuer,
-		rustfsSecret:                    res.RustfsSecret,
-		rustfsConfigMap:                 res.RustfsConfigMap,
-		rustfsCertificate:               res.RustfsCertificate,
-		rustfsService:                   res.RustfsService,
-		rustfsDeployment:                res.RustfsDeployment,
-		rustfsCreateBucketJob:           res.RustfsCreateBucketJob,
-		serverCertificate:               res.ServerCertificate,
-		caCertificate:                   res.CACertificate,
-		caIssuer:                        res.CAIssuer,
-		userCertificate:                 res.UserCertificate,
-		encryptionSecret:                res.EncryptionSecret,
-		identitySecret:                  res.IdentitySecret,
-		klioServer:                      res.KlioServer,
-		cnpgCluster:                     res.CNPGCluster,
-		klioPluginConfigurationSource:   res.KlioPluginConfigurationSource,
-		recoveryServerCertificate:       res.RecoveryServerCertificate,
-		recoveryServerCACertificate:     res.RecoveryServerCACertificate,
-		recoveryServerCAIssuer:          res.RecoveryServerCAIssuer,
-		recoveryUserCertificate:         res.RecoveryUserCertificate,
-		recoveryServer:                  res.RecoveryServer,
-		klioPluginConfigurationRecovery: res.KlioPluginConfigurationRecovery,
-		name:                            name,
-	}
+	scenario := newTier2S3RecoveryScenario(name, namespace, instances)
 
 	// Use machinery's PitrFeature with tier2-specific mutator
 	return machineryFeatures.RecoveryFeatureConfig{
@@ -67,8 +43,8 @@ func NewTier2PitrFeatureConfig(
 		Setup:            scenario.Setup,
 		Teardown:         scenario.Teardown,
 		SourcePrimaryPod: &scenario.sourcePrimaryPod,
-		Backup:           res.Backup,
-		RecoveryCluster:  res.RecoveryCluster,
+		Backup:           scenario.res.Backup,
+		RecoveryCluster:  scenario.res.RecoveryCluster,
 		// Inject tier2-specific logic: wait for tier2 replication + deploy recovery server
 		MutateRecoveryCluster: []machineryFeatures.RecoveryClusterMutateFunc{scenario.deployRecoveryServer},
 		BackupTimeout:         5 * time.Minute,

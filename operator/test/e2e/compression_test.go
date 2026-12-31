@@ -667,10 +667,10 @@ func newCompressionTier2RecoveryServerResources(
 	serverCertificate := certificates.GetCertificateObject(serverName+"-server", namespace, []string{serverName}, caIssuer)
 	userCertificate := certificates.GetUserCertificateObject(clientCertName, namespace, clientCertCN, caIssuer)
 
-	server := klio.GetReadOnlyTier2ServerObject(
+	server := klio.GetReadOnlyTier2OnS3ServerObject(
 		serverName,
 		namespace,
-		klio.ServerWithTier2TemplateOptions{
+		klio.ServerWithTier2OnS3TemplateOptions{
 			Image:              testCfg.ServerImage,
 			StorageClass:       testCfg.StorageClass,
 			TLSSecretName:      serverCertificate.Spec.SecretName,
@@ -765,10 +765,10 @@ func newCompressionScenario(name string, namespace string) *compressionScenario 
 		S3CABundleSecretName:  rustfsCertificate.Spec.SecretName,
 	}
 
-	klioServer := klio.GetServerWithTier2Object(
+	klioServer := klio.GetServerWithTier2OnS3Object(
 		klioServerName,
 		namespace,
-		klio.ServerWithTier2TemplateOptions{
+		klio.ServerWithTier2OnS3TemplateOptions{
 			Image:              testCfg.ServerImage,
 			StorageClass:       testCfg.StorageClass,
 			TLSSecretName:      serverCertificate.Spec.SecretName,
