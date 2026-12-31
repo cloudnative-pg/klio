@@ -30,17 +30,21 @@ import (
 )
 
 func TestInitialize(t *testing.T) {
-	fs := afero.NewMemMapFs()
+	for _, filesystem := range testFilesystems() {
+		t.Run(filesystem.name, func(t *testing.T) {
+			fs := filesystem.create(t)
 
-	err := Initialize(Options{
-		FS:       fs,
-		Password: "testpassword",
-	})
-	require.NoError(t, err)
+			err := Initialize(Options{
+				FS:       fs,
+				Password: "testpassword",
+			})
+			require.NoError(t, err)
 
-	exists, err := FileExists(fs, repositoryConfigFileName)
-	require.NoError(t, err)
-	assert.True(t, exists)
+			exists, err := FileExists(fs, repositoryConfigFileName)
+			require.NoError(t, err)
+			assert.True(t, exists)
+		})
+	}
 }
 
 // closeFailingFs fails to close the files it opens for writing, as an object
