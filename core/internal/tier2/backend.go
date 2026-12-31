@@ -61,6 +61,8 @@ func NewBackend(cfg *config.Tier2Config) (Backend, error) {
 	switch backend {
 	case config.Tier2BackendS3:
 		return &s3Backend{cfg: cfg.S3}, nil
+	case config.Tier2BackendGCS:
+		return newGCSBackend(cfg.GCS)
 	default:
 		return nil, fmt.Errorf("%w: %q", config.ErrUnsupportedTier2Backend, backend)
 	}
