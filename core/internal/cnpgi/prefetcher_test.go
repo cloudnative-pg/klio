@@ -22,6 +22,7 @@ package cnpgi
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -498,4 +499,40 @@ func TestGetCompleteWALCacheHit(t *testing.T) {
 			assert.Equal(t, tt.wantHit, hit)
 		})
 	}
+}
+
+// fakeWALDownloader serves the same content for every WAL file.
+type fakeWALDownloader struct {
+	content []byte
+}
+
+func (f fakeWALDownloader) GetWALStreaming(_ context.Context, _ string, out io.Writer) error {
+	_, err := out.Write(f.content)
+
+	return err
+}
+
+// TestRequestRecreatesSpoolDir checks that a WAL file can be downloaded after
+// the spool directory was removed, as when a recovery is retried.
+func TestRequestRecreatesSpoolDir(t *testing.T) {
+	const walName = "000000010000000000000001"
+
+	content := []byte("wal")
+	pgWAL := filepath.Join(t.TempDir(), "pg_wal")
+	spoolDir := filepath.Join(pgWAL, spoolDirName, "tier1")
+	require.NoError(t, os.MkdirAll(spoolDir, 0o700))
+
+	p := newWALPrefetcher(spoolDir, fakeWALDownloader{content: content}, 2, 2)
+	defer func() { _ = p.Close() }()
+
+	require.NoError(t, os.RemoveAll(pgWAL))
+
+	targetPath := filepath.Join(t.TempDir(), walName)
+	_, err := p.Request(t.Context(), walName, targetPath)
+	require.NoError(t, err)
+
+	got, err := os.ReadFile(targetPath) //nolint:gosec // path is inside the test directory
+	require.NoError(t, err)
+	assert.Equal(t, content, got)
+	assert.DirExists(t, spoolDir)
 }

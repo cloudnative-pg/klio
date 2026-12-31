@@ -25,6 +25,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -35,7 +36,6 @@ import (
 	"github.com/sourcegraph/conc/pool"
 
 	"github.com/cloudnative-pg/klio/core/internal/client/klioclient"
-	"github.com/cloudnative-pg/klio/core/internal/client/klioclient/grpcclient"
 )
 
 const (
@@ -82,12 +82,17 @@ func (e *walEntry) isReadyPrefetch() bool {
 	return e.isPrefetch && e.state == walStateReady
 }
 
+// walDownloader downloads a WAL file from a Klio server.
+type walDownloader interface {
+	GetWALStreaming(ctx context.Context, walName string, out io.Writer) error
+}
+
 // walPrefetcher manages prefetching of WAL files for faster recovery.
 type walPrefetcher struct {
 	mu              sync.Mutex
 	entries         map[string]*walEntry
 	spoolDir        string
-	connection      *grpcclient.Connection
+	connection      walDownloader
 	prefetchCount   int
 	downloadTimeout time.Duration
 
@@ -104,7 +109,7 @@ type walPrefetcher struct {
 // newWALPrefetcher creates a new WAL prefetcher.
 func newWALPrefetcher(
 	spoolDir string,
-	connection *grpcclient.Connection,
+	connection walDownloader,
 	prefetchCount int,
 	maxConcurrentDownloads int,
 ) *walPrefetcher {
@@ -134,6 +139,11 @@ func newWALPrefetcher(
 // it is only meaningful when the error is nil.
 func (p *walPrefetcher) Request(ctx context.Context, walName, targetPath string) (bool, error) {
 	contextLogger := log.FromContext(ctx).WithValues("walName", walName)
+
+	// A retried recovery replaces PGDATA, which contains the spool directory.
+	if err := os.MkdirAll(p.spoolDir, 0o700); err != nil {
+		return false, fmt.Errorf("creating spool directory %q: %w", p.spoolDir, err)
+	}
 
 	// Try to get complete WAL from cache or download.
 	cacheHit, err := p.getCompleteWAL(ctx, walName, targetPath)
