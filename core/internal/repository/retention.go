@@ -21,7 +21,9 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"path"
 	"strings"
 
@@ -38,6 +40,11 @@ func (c *Connection) SetFirstRequiredOnCluster(ctx context.Context, clusterDirec
 	logger.Info("Setting first required WAL", "clusterDirectory", clusterDirectory, "firstWAL", firstWAL)
 
 	clusterPathEntries, err := afero.ReadDir(c.fs, clusterDirectory)
+	if errors.Is(err, os.ErrNotExist) {
+		// On object storage a directory exists only while it holds files, so
+		// this cluster has no WAL to delete.
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("cannot read WAL directory: %w", err)
 	}
@@ -59,15 +66,7 @@ func (c *Connection) SetFirstRequiredOnCluster(ctx context.Context, clusterDirec
 		}
 
 		switch strings.Compare(baseName, walPrefix) {
-		case -1:
-			if err := setFirstRequiredOnDirectory(ctx, c.fs, fullPath, firstWAL); err != nil {
-				logger.Error(
-					err,
-					"Error while enforcing retention policies on directory, skipping.",
-					"fullPath", fullPath)
-			}
-
-		case 0:
+		case -1, 0:
 			if err := setFirstRequiredOnDirectory(ctx, c.fs, fullPath, firstWAL); err != nil {
 				logger.Error(
 					err,
@@ -138,11 +137,15 @@ func setFirstRequiredOnDirectory( //nolint:cyclop
 
 	// Step 2: if the directory is empty, remove it
 	entries, err = afero.ReadDir(fs, directory)
+	if errors.Is(err, os.ErrNotExist) {
+		// On object storage a directory disappears with its last file
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("cannot read WAL directory: %w", err)
 	}
 	if len(entries) == 0 {
-		if err := fs.Remove(directory); err != nil {
+		if err := fs.Remove(directory); err != nil && !errors.Is(err, os.ErrNotExist) {
 			logger.Error(
 				err,
 				"Error while deleting supposedly empty directory, skipping",
