@@ -32,7 +32,6 @@ import (
 	"github.com/cloudnative-pg/klio/core/internal/grpc"
 	"github.com/cloudnative-pg/klio/core/internal/kopia"
 	"github.com/cloudnative-pg/klio/core/internal/queue"
-	"github.com/cloudnative-pg/klio/core/internal/repository"
 )
 
 // CloseBackup implements the CloseBackup GRPC call.
@@ -40,10 +39,6 @@ func (w *Implementation) CloseBackup(
 	ctx context.Context,
 	request *grpc.CloseBackupRequest,
 ) (*grpc.CloseBackupResult, error) {
-	if err := repository.ValidatePathComponent(request.GetClusterName()); err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid cluster name: %v", err.Error())
-	}
-
 	if err := authorizeClusterName(ctx, request.GetClusterName()); err != nil {
 		return nil, err
 	}

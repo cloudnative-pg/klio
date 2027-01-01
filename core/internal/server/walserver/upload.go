@@ -290,22 +290,13 @@ func (h *putHandler) validateBlock(ctx context.Context, request *grpc.PutRequest
 
 // validateRequest checks the cluster name and WAL name of a received block.
 func (h *putHandler) validateRequest(ctx context.Context, request *grpc.PutRequest) error {
-	if err := repository.ValidatePathComponent(request.GetClusterName()); err != nil {
-		h.logger.Warning("Wrong cluster name used in WAL Put", "clusterName", request.GetClusterName())
-		return status.Errorf(grpccodes.InvalidArgument, "invalid cluster name: %v", err.Error())
-	}
-
 	if err := authorizeClusterName(ctx, request.GetClusterName()); err != nil {
-		h.logger.Warning("Unauthorized cluster name used in WAL Put", "clusterName", request.GetClusterName())
+		h.logger.Warning("Rejected cluster name in WAL Put", "clusterName", request.GetClusterName(), "err", err)
 		return err
 	}
 
-	if err := repository.ValidatePathComponent(request.GetWalName()); err != nil {
-		h.logger.Warning("Wrong WAL name used in WAL Put", "walName", request.GetWalName())
-		return status.Errorf(grpccodes.InvalidArgument, "invalid WAL name: %v", err.Error())
-	}
-
 	if err := repository.ValidateWalFileName(request.GetWalName()); err != nil {
+		h.logger.Warning("Wrong WAL name used in WAL Put", "walName", request.GetWalName())
 		return status.Errorf(grpccodes.InvalidArgument, "invalid WAL name: %q", request.GetWalName())
 	}
 

@@ -29,6 +29,8 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+
+	"github.com/cloudnative-pg/klio/core/pkg/config"
 )
 
 var (
@@ -65,11 +67,13 @@ func peerClusterName(ctx context.Context) (string, error) {
 	return clusterName, nil
 }
 
-// authorizeClusterName ensures the caller's client certificate was issued
-// for clusterName. This prevents a client authenticated for one cluster
-// from reading or writing another cluster's data by supplying a different
-// cluster_name field in the request.
+// authorizeClusterName validates the requested name and checks that the
+// caller's client certificate was issued for that cluster.
 func authorizeClusterName(ctx context.Context, clusterName string) error {
+	if err := config.ValidateClusterName(clusterName); err != nil {
+		return status.Error(codes.InvalidArgument, err.Error())
+	}
+
 	peerName, err := peerClusterName(ctx)
 	if err != nil {
 		return status.Errorf(codes.PermissionDenied, "cannot verify client certificate: %v", err)

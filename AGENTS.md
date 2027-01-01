@@ -143,6 +143,9 @@ Klio-only assertions) must live outside `machinery` — e.g. under
   - `RetentionPolicy` in `operator/pkg/config/retention.go` ↔
     `core/pkg/config/retention.go` (fields and tags: the operator writes the
     config that core reads)
+  - The `clusterName` pattern in
+    `operator/api/v1alpha1/plugin_configuration_types.go` ↔ `clusterNameRE` in
+    `core/pkg/config/cluster_name.go`
   - `otelEnvPrefixes` and `isOtelConfigPresent` in
     `operator/internal/opentelemetry/opentelemetry.go` ↔
     `core/internal/opentelemetry/opentelemetry.go`

@@ -86,8 +86,8 @@ func (s *SourceConfig) Validate() error {
 func (c *ClientConfig) Validate() error {
 	var errs error
 
-	if c.ClusterName == "" {
-		errs = errors.Join(errs, errors.New("invalid client config: cluster_name is empty"))
+	if err := ValidateClusterName(c.ClusterName); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("invalid client config: %w", err))
 	}
 
 	if c.Base != (BaseRepositoryClientConfig{}) {

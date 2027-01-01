@@ -22,6 +22,8 @@ package config
 import (
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestSourceConfigValidate(t *testing.T) {
@@ -247,6 +249,25 @@ func TestBaseRepositoryClientConfigValidate(t *testing.T) {
 					}
 				}
 			}
+		})
+	}
+}
+
+func TestClientClusterName(t *testing.T) {
+	for _, name := range []string{
+		"production.my-cluster", "My_Cluster", "1cluster", "team..db", "a", strings.Repeat("a", 51),
+	} {
+		t.Run("accepts "+name, func(t *testing.T) {
+			require.NoError(t, (&ClientConfig{ClusterName: name}).Validate())
+		})
+	}
+
+	for _, name := range []string{
+		"", ".", "..", ".cluster", "_cluster", "-cluster", "équipe", "clusté", "teamⅢ",
+		"my/cluster", "my%cluster", "my cluster", "my*cluster", "my>cluster",
+	} {
+		t.Run("rejects "+name, func(t *testing.T) {
+			require.ErrorContains(t, (&ClientConfig{ClusterName: name}).Validate(), "cluster_name")
 		})
 	}
 }

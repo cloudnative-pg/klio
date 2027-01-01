@@ -20,18 +20,12 @@ SPDX-License-Identifier: Apache-2.0
 package walserver
 
 import (
-	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"errors"
 	"testing"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
 	"github.com/cloudnative-pg/klio/core/internal/grpc"
@@ -104,25 +98,13 @@ func TestValidateRetentionPolicy(t *testing.T) {
 	}
 }
 
-// testClusterContext returns ctx authenticated as a client of test-cluster.
-func testClusterContext(ctx context.Context) context.Context {
-	return peer.NewContext(ctx, &peer.Peer{
-		AuthInfo: credentials.TLSInfo{
-			State: tls.ConnectionState{
-				VerifiedChains: [][]*x509.Certificate{
-					{{Subject: pkix.Name{CommonName: "client@test-cluster"}}},
-				},
-			},
-		},
-	})
-}
-
 func TestSetRetentionPolicyRejectsInvalidPolicy(t *testing.T) {
 	// nil connection ensures any write attempt would panic; an invalid policy
 	// must be rejected before opening a WAL writer.
 	impl := New(Options{Connection: nil})
 
-	_, err := impl.SetRetentionPolicy(testClusterContext(t.Context()), &grpc.SetRetentionPolicyRequest{
+	ctx := testClusterContext(t.Context(), "test-cluster")
+	_, err := impl.SetRetentionPolicy(ctx, &grpc.SetRetentionPolicyRequest{
 		ClusterName: "test-cluster",
 		RetentionPolicy: &grpc.RetentionPolicy{
 			Tier1Policy: &grpc.TierRetentionPolicy{Latest: 2, RecoveryWindowDays: 7},
@@ -149,7 +131,7 @@ func TestSetRetentionPolicyReportsCloseError(t *testing.T) {
 	t.Cleanup(conn.Close)
 
 	_, err = New(Options{Connection: conn}).SetRetentionPolicy(
-		testClusterContext(t.Context()),
+		testClusterContext(t.Context(), "test-cluster"),
 		&grpc.SetRetentionPolicyRequest{
 			ClusterName:     "test-cluster",
 			RetentionPolicy: &grpc.RetentionPolicy{Tier1Policy: &grpc.TierRetentionPolicy{Latest: 1}},

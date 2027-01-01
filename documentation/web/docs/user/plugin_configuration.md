@@ -30,6 +30,12 @@ to and communicates with the Klio server. This resource contains connection
 details, authentication credentials, and optional configuration for metrics,
 profiling, and backup retention policies.
 
+Use a DNS label of at most 50 characters for `metadata.name`, for example
+`my-plugin`. Dots are not allowed because the operator appends `-client-certs`
+and `-server-certs` to this name to form the Pod's TLS volume names.
+This restriction does not apply to
+[`spec.clusterName`](#cluster-name-override), which can contain dots.
+
 A minimal `PluginConfiguration` requires only `serverAddress`,
 `tls.clientIdentity`, `tls.serverCa` and `clusterName` — see
 [Configure the PostgreSQL
@@ -509,6 +515,9 @@ This is expected, safe behavior: the server detects the mismatched
 system ID and refuses to mix data from the two clusters. If you hit
 this error, check whether another cluster on the same server is
 already using the same `clusterName`.
+
+If clusters in different namespaces share a name, you can prefix it with the
+namespace, as in `my-namespace.my-cluster`.
 
 Deleting a cluster and later reusing its `clusterName` on the same
 server hits the same error, since the original cluster backups and

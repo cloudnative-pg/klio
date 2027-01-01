@@ -191,6 +191,8 @@ func TestNotifyWALReceived(t *testing.T) {
 }
 
 func TestWALTaskSerialization(t *testing.T) {
+	const clusterName = "my.namespace.cluster"
+
 	ns, url := startNATSServer(t)
 	defer ns.Shutdown()
 
@@ -203,7 +205,7 @@ func TestWALTaskSerialization(t *testing.T) {
 	require.NoError(t, err)
 
 	task := &WALTask{
-		ClusterName: "serialization-cluster",
+		ClusterName: clusterName,
 		WALName:     "000000010000000000000001",
 	}
 
@@ -213,8 +215,10 @@ func TestWALTaskSerialization(t *testing.T) {
 	// Read the message back from the WAL stream and verify its payload.
 	msg, err := streamHandle(ctx, t, conn.conn, klioWalStreamName).GetLastMsgForSubject(ctx, walSubject(task.ClusterName))
 	require.NoError(t, err)
-	assert.Contains(t, string(msg.Data), "serialization-cluster")
-	assert.Contains(t, string(msg.Data), "000000010000000000000001")
+	var decoded WALTask
+	require.NoError(t, json.Unmarshal(msg.Data, &decoded))
+	assert.Equal(t, clusterName, decoded.ClusterName)
+	assert.Equal(t, "000000010000000000000001", decoded.WALName)
 }
 
 func TestNotifyBackupReceived(t *testing.T) {
@@ -238,6 +242,8 @@ func TestNotifyBackupReceived(t *testing.T) {
 }
 
 func TestBackupTaskSerialization(t *testing.T) {
+	const clusterName = "my.namespace.cluster"
+
 	ns, url := startNATSServer(t)
 	defer ns.Shutdown()
 
@@ -250,7 +256,7 @@ func TestBackupTaskSerialization(t *testing.T) {
 	require.NoError(t, err)
 
 	task := &BackupTask{
-		ClusterName: "serialization-cluster",
+		ClusterName: clusterName,
 		SendToTier2: true,
 	}
 
@@ -260,11 +266,10 @@ func TestBackupTaskSerialization(t *testing.T) {
 	backupStream := streamHandle(ctx, t, conn.conn, klioBackupStreamName)
 	msg, err := backupStream.GetLastMsgForSubject(ctx, backupSubject(task.ClusterName))
 	require.NoError(t, err)
-	assert.Contains(t, string(msg.Data), "serialization-cluster")
 
 	var decoded BackupTask
 	require.NoError(t, json.Unmarshal(msg.Data, &decoded))
-	assert.Equal(t, "serialization-cluster", decoded.ClusterName)
+	assert.Equal(t, clusterName, decoded.ClusterName)
 	assert.True(t, decoded.SendToTier2, "SendToTier2 should round-trip through the queue")
 }
 

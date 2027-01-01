@@ -62,16 +62,8 @@ func (w *Implementation) Get(req *grpc.GetRequest, res grpc.WAL_GetServer) error
 
 func (w *Implementation) getWAL(req *grpc.GetRequest, res grpc.WAL_GetServer) error { //nolint:cyclop
 	logger := log.FromContext(res.Context())
-	if err := repository.ValidatePathComponent(req.GetClusterName()); err != nil {
-		return status.Errorf(codes.InvalidArgument, "invalid cluster name: %v", err.Error())
-	}
-
 	if err := authorizeClusterName(res.Context(), req.GetClusterName()); err != nil {
 		return err
-	}
-
-	if err := repository.ValidatePathComponent(req.GetWalName()); err != nil {
-		return status.Errorf(codes.InvalidArgument, "invalid WAL name: %v", err.Error())
 	}
 
 	if err := repository.ValidateWalFileName(req.GetWalName()); err != nil {

@@ -386,7 +386,8 @@ func TestOldestPendingWAL(t *testing.T) {
 	for _, task := range []WALTask{
 		{ClusterName: "cluster-a", WALName: "000000010000000000000005"},
 		{ClusterName: "cluster-a", WALName: "00000002.history"},
-		{ClusterName: "cluster-b", WALName: "000000010000000000000001"},
+		{ClusterName: "cluster.a", WALName: "000000010000000000000001"},
+		{ClusterName: "cluster%2Ea", WALName: "000000010000000000000002"},
 		{ClusterName: "cluster-a", WALName: "000000010000000000000007"},
 		// Published last but older, as a WAL retried from the DLQ is.
 		{ClusterName: "cluster-a", WALName: "000000010000000000000003.partial"},
@@ -399,9 +400,13 @@ func TestOldestPendingWAL(t *testing.T) {
 	assert.Equal(t, "000000010000000000000003", oldest,
 		"every held task must be checked, the .partial suffix trimmed and non-segments ignored")
 
-	oldest, err = mgr.OldestPendingWAL(ctx, "cluster-b")
+	oldest, err = mgr.OldestPendingWAL(ctx, "cluster.a")
 	require.NoError(t, err)
 	assert.Equal(t, "000000010000000000000001", oldest, "other clusters' WALs must not leak in")
+
+	oldest, err = mgr.OldestPendingWAL(ctx, "cluster%2Ea")
+	require.NoError(t, err)
+	assert.Equal(t, "000000010000000000000002", oldest, "a literal %2E must not match a dot")
 
 	oldest, err = mgr.OldestPendingWAL(ctx, "cluster-c")
 	require.NoError(t, err)

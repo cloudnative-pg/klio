@@ -81,9 +81,10 @@ type PluginConfigurationSpec struct {
 	// +kubebuilder:validation:Required
 	TLS PluginTLSConfiguration `json:"tls"`
 
-	// ClusterName is the name of the PostgreSQL cluster we are connecting to
+	// ClusterName identifies the cluster's backups and WAL archive.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._-]*$`
 	ClusterName string `json:"clusterName"`
 
 	// Pprof enables the pprof endpoint for performance profiling
@@ -248,6 +249,7 @@ type PluginConfigurationStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
+// +kubebuilder:validation:XValidation:rule="size(self.metadata.name) <= 50 && !self.metadata.name.contains('.')",message="metadata.name must be a DNS label of at most 50 characters so that the TLS volume names are valid"
 
 // PluginConfiguration is the Schema for the client configuration API.
 type PluginConfiguration struct {

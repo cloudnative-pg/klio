@@ -30,7 +30,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/cloudnative-pg/klio/core/internal/grpc"
-	"github.com/cloudnative-pg/klio/core/internal/repository"
 )
 
 // GetMetadata implements the GetMetadata GRPC call.
@@ -38,10 +37,6 @@ func (w *Implementation) GetMetadata(
 	ctx context.Context,
 	req *grpc.GetMetadataRequest,
 ) (*grpc.ClusterMetadata, error) {
-	if err := repository.ValidatePathComponent(req.GetClusterName()); err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid cluster name: %v", err.Error())
-	}
-
 	if err := authorizeClusterName(ctx, req.GetClusterName()); err != nil {
 		return nil, err
 	}
@@ -77,10 +72,6 @@ func (w *Implementation) RequestWALStart( //nolint: cyclop
 		"cluster", req.GetClusterName(),
 		"systemID", req.GetSystemId(),
 		"currentWAL", req.GetCurrentWalName())
-
-	if err := repository.ValidatePathComponent(req.GetClusterName()); err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid cluster name: %v", err.Error())
-	}
 
 	if err := authorizeClusterName(ctx, req.GetClusterName()); err != nil {
 		return nil, err
@@ -148,10 +139,6 @@ func (w *Implementation) ResetWALStream(
 ) (*grpc.ResetWALStreamResult, error) {
 	if w.isReadOnly {
 		return nil, status.Error(codes.FailedPrecondition, errReadOnly.Error())
-	}
-
-	if err := repository.ValidatePathComponent(req.GetClusterName()); err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid cluster name: %v", err.Error())
 	}
 
 	if err := authorizeClusterName(ctx, req.GetClusterName()); err != nil {
